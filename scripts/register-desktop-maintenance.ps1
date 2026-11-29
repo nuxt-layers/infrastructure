@@ -35,7 +35,12 @@ if ($ObjectRepositoryDirectory -or $ObjectPasswordFile -or $AcceptObjectDowntime
 $path = Join-Path $dir 'maintenance.json'
 $config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $path -Encoding utf8
 $script = Join-Path $PSScriptRoot 'invoke-desktop-maintenance.ps1'
-$pwsh = (Get-Command pwsh -CommandType Application).Source
+# Pin both tasks to the executable of the current PowerShell 7 process.
+# Get-Command can return multiple installations (PATH aliases and shims).
+$pwsh = [Environment]::ProcessPath
+if (-not $pwsh -or [IO.Path]::GetFileName($pwsh) -ine 'pwsh.exe' -or -not (Test-Path -LiteralPath $pwsh -PathType Leaf)) {
+    throw 'Run maintenance registration from a native PowerShell 7 executable.'
+}
 $action = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -NonInteractive -File `"$script`" -Configuration `"$path`""
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
