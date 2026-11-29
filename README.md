@@ -4,11 +4,17 @@ Infrastructure deployment and local acceptance support for Nuxt Layers. **This i
 
 Governed by [nuxt-layers/architecture](https://github.com/nuxt-layers/architecture) (reviewed master `e9dac240c16891fcbed9669228dac6cd5cde9c3c`; [governing PR #6](https://github.com/nuxt-layers/architecture/pull/6) merged). Infrastructure choices must not leak provider-specific implementations into capability contracts.
 
+## Primary development environment
+
+Use [Docker Desktop development](docs/DEVELOPMENT.md) for persistent everyday backend services. Start Docker Desktop, select `desktop-linux`, and provision once in elevated PowerShell with `scripts/start-development.ps1 -AcceptLocalResidualRisk`. Existing containers restart automatically unless manually stopped. Use `scripts/verify-development.ps1` for local policy and TCP readiness.
+
+Use [Coolify hosting](docs/LOCAL-BACKEND.md) separately for deployment acceptance. Do not run both profiles simultaneously, reuse their credentials or share their data volumes. The following legacy quick start is retained for isolated fixtures, not for the primary development project.
+
 ## Current implementation status
 
 **Existing extension image candidate (local development only).** The current implementation provides a PostgreSQL 18 application server, an independently persisted PostgreSQL 18 Temporal compatibility-candidate database, a local Temporal development server and Web UI, plus PowerShell commands. **The application PostgreSQL image is now defined to build AGE, pg_textsearch and pgmq from versioned source tags and install pg_cron from apt; compilation and installation passed initial Windows testing; functional acceptance is pending.** Do not use this development stack in production. Follow `PLAN.md` for extension builds, production-ready Temporal schema management, security and backup acceptance.
 
-## Windows 11 quick start
+## Legacy Windows 11 fixture quick start
 
 Requires Docker Desktop with Linux containers, PowerShell 7 and Docker Compose v2. Docker Desktop must be running.
 
