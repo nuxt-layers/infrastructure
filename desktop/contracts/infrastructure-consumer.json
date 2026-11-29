@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 1,
+  "classification": "infrastructure",
+  "environment": "docker-desktop-development",
+  "authority": "CONTRACT.md",
+  "architecture": "https://github.com/nuxt-layers/architecture/blob/master/docs/infrastructure/infrastructure/infrastructure-record.md",
+  "milestone": "development-readiness",
+  "acceptanceRegister": "desktop/contracts/deferred-acceptance.json",
+  "scope": {
+    "host": "Windows PowerShell 7",
+    "engineContext": "desktop-linux",
+    "networkPolicy": "loopback-only published endpoints; explicitly assigned Docker networks; no private persistence or control networks for consumers",
+    "production": false,
+    "ownerProvisioning": "explicit operator action only",
+    "secretPolicy": "server-side scoped material only; no source control, client bundles or diagnostics",
+    "composition": "host maps infrastructure resource descriptors to provider-neutral capability ports; consumers do not provision infrastructure"
+  },
+  "resources": [
+    {
+      "id": "application-postgresql",
+      "provider": "PostgreSQL 18 extended",
+      "kind": "database",
+      "host": {
+        "hostname": "127.0.0.1",
+        "port": 5432,
+        "database": "nuxt_layers"
+      },
+      "container": {
+        "hostname": "postgres-app",
+        "port": 5432,
+        "network": "nuxt-layers-development_application"
+      },
+      "provision": {
+        "script": "scripts/new-desktop-database-owner.ps1",
+        "parameters": [
+          "Owner"
+        ],
+        "ownerPattern": "^[a-z][a-z0-9_]{0,30}$"
+      },
+      "connection": {
+        "schema": "desktop/contracts/database-owner.schema.json",
+        "relativeDirectory": "development/owners/{owner}",
+        "files": [
+          "migration.json",
+          "runtime.json",
+          "diagnostic.json"
+        ],
+        "roles": [
+          "migration",
+          "runtime",
+          "diagnostic"
+        ]
+      },
+      "requirements": [
+        "owner migrations, explicit grants and RLS",
+        "runtime receives runtime identity only",
+        "no bootstrap credentials"
+      ],
+      "acceptance": [
+        "DB-01"
+      ]
+    },
+    {
+      "id": "temporal",
+      "provider": "Temporal H2",
+      "kind": "workflow",
+      "host": {
+        "address": "127.0.0.1:7233",
+        "serverName": "temporal"
+      },
+      "container": {
+        "hostname": "temporal",
+        "port": 7233,
+        "network": "nuxt-layers-development_application"
+      },
+      "provision": {
+        "script": "scripts/new-desktop-temporal-consumer.ps1",
+        "parameters": [
+          "Owner",
+          "Role"
+        ],
+        "ownerPattern": "^[a-z][a-z0-9-]{1,29}[a-z0-9]$"
+      },
+      "connection": {
+        "schema": "desktop/contracts/temporal-consumer.schema.json",
+        "relativeDirectory": "development/temporal-security/consumers/{owner}-{roleLowercase}",
+        "files": [
+          "connection.json",
+          "ca.crt",
+          "client.crt",
+          "client.key",
+          "token.jwt"
+        ],
+        "roles": [
+          "Reader",
+          "Writer",
+          "Worker"
+        ]
+      },
+      "requirements": [
+        "mutual TLS and namespace JWT",
+        "reload renewed token from protected file",
+        "no plaintext fallback"
+      ],
+      "acceptance": [
+        "WF-01",
+        "WF-02",
+        "SEC-01"
+      ]
+    },
+    {
+      "id": "object-storage",
+      "provider": "SeaweedFS S3",
+      "kind": "object-storage",
+      "host": {
+        "endpoint": "http://127.0.0.1:8333",
+        "region": "us-east-1",
+        "forcePathStyle": true
+      },
+      "container": {
+        "hostname": "seaweedfs",
+        "port": 8333,
+        "network": "nuxt-layers-development_application"
+      },
+      "provision": {
+        "script": "scripts/new-desktop-object-owner.ps1",
+        "parameters": [
+          "Owner",
+          "ImageLock",
+          "AcceptObjectRestart"
+        ],
+        "ownerPattern": "^[a-z][a-z0-9-]{1,29}[a-z0-9]$"
+      },
+      "connection": {
+        "schema": "desktop/contracts/object-owner.schema.json",
+        "relativeDirectory": "development/object-owners/{owner}",
+        "files": [
+          "connection.json",
+          "credentials",
+          "aws-config"
+        ]
+      },
+      "requirements": [
+        "one scoped bucket per owner",
+        "no global Admin privileges",
+        "owner verifies cross-bucket denial"
+      ],
+      "acceptance": [
+        "ST-01",
+        "ST-02"
+      ]
+    },
+    {
+      "id": "smtp",
+      "provider": "Mailpit",
+      "kind": "synthetic-mail",
+      "host": {
+        "hostname": "127.0.0.1",
+        "port": 1025,
+        "inspectionUrl": "http://127.0.0.1:8025"
+      },
+      "container": {
+        "hostname": "mailpit",
+        "port": 1025,
+        "network": "nuxt-layers-development_application"
+      },
+      "requirements": [
+        "synthetic mail only; no real personal data or external relay"
+      ],
+      "acceptance": [
+        "ML-01"
+      ]
+    },
+    {
+      "id": "ingress",
+      "provider": "Traefik",
+      "kind": "host-control",
+      "host": {
+        "url": "https://ingress.development.test:443"
+      },
+      "provision": {
+        "script": "scripts/configure-desktop-ingress.ps1",
+        "parameters": [
+          "Operation",
+          "Hostname",
+          "TargetAlias",
+          "TargetPort",
+          "ExpectedRevision",
+          "AcceptRouteChange"
+        ]
+      },
+      "requirements": [
+        "explicit local CA trust; no system-wide trust",
+        "exact hostname, revision and authorised target",
+        "desired route not proof of applied state"
+      ],
+      "acceptance": [
+        "SH-01",
+        "SEC-02"
+      ]
+    },
+    {
+      "id": "dns",
+      "provider": "CoreDNS",
+      "kind": "host-control",
+      "host": {
+        "hostname": "127.0.0.1",
+        "port": 15353,
+        "transports": [
+          "tcp",
+          "udp"
+        ],
+        "zone": "development.test"
+      },
+      "requirements": [
+        "explicit synthetic resolver",
+        "unknown/out-of-zone refusal"
+      ],
+      "acceptance": [
+        "SH-01"
+      ]
+    },
+    {
+      "id": "coolify",
+      "provider": "Coolify Desktop derivative",
+      "kind": "host-control",
+      "host": {
+        "url": "http://127.0.0.1:8000"
+      },
+      "provision": {
+        "script": "scripts/register-desktop-coolify-host.ps1",
+        "parameters": [
+          "ApiToken",
+          "ExpectedHostFingerprint",
+          "AcceptManagementAuthority"
+        ]
+      },
+      "requirements": [
+        "operator-only; proxy disabled; no application credentials",
+        "persistent management volumes"
+      ],
+      "acceptance": [
+        "APP-01"
+      ]
+    },
+    {
+      "id": "ontology",
+      "provider": "Apache Jena",
+      "kind": "on-demand",
+      "provision": {
+        "script": "scripts/invoke-desktop-ontology.ps1",
+        "parameters": [
+          "ImageLock",
+          "InputDirectory"
+        ],
+        "optionalParameters": [
+          "JenaArchive"
+        ]
+      },
+      "requirements": [
+        "schema.ttl, data.ttl, shapes.ttl",
+        "each file at most 4194304 bytes",
+        "network-disabled; exit 2 means nonconformance"
+      ],
+      "acceptance": [
+        "ONT-01"
+      ]
+    }
+  ],
+  "stateRoot": {
+    "environmentVariable": "LOCALAPPDATA",
+    "relativePath": "NuxtLayers"
+  },
+  "superseded": [
+    "desktop/contracts/storage-owner.schema.json",
+    "scripts/new-desktop-storage-owner.ps1"
+  ],
+  "operations": {
+    "provision": "scripts/start-desktop-stack.ps1",
+    "status": "scripts/get-desktop-status.ps1",
+    "maintenanceEvidence": "operations/monitor/status.json",
+    "maintenanceVerifier": "scripts/verify-desktop-maintenance.ps1",
+    "autonomousVerifier": "scripts/verify-desktop-autonomous-operations.ps1",
+    "readinessVerifier": "scripts/verify-desktop-development-readiness.ps1",
+    "fullInstallationVerifier": "scripts/verify-desktop-stack.ps1"
+  }
+}
