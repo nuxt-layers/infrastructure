@@ -5,14 +5,14 @@ services:
     restart: unless-stopped
     command:
       - --entrypoints.websecure.address=:8443
-      - --providers.file.directory=/dynamic
+      - --providers.file.directory=/dynamic-config
       - --providers.file.watch=true
       - --api=false
       - --global.checknewversion=false
       - --global.sendanonymoususage=false
     ports: ["127.0.0.1:443:8443"]
     volumes:
-      - "${DESKTOP_SUPPORT_DIR:?Required}/routes:/dynamic:ro"
+      - "${DESKTOP_SUPPORT_DIR:?Required}/routes:/dynamic-config:ro"
       - "${DESKTOP_SUPPORT_DIR}/certificates:/certificates:ro"
     networks: [ingress]
     mem_limit: 256m

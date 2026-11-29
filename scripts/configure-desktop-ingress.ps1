@@ -67,7 +67,7 @@ try {
             $name = [string]$route.hostname
             if ($name -notmatch '^[a-z][a-z0-9-]{0,61}[a-z0-9]\.development\.test$' -or $route.alias -notmatch '^[a-z][a-z0-9-]{0,62}$' -or [int]$route.port -lt 1 -or [int]$route.port -gt 65535 -or $seen.ContainsKey($name)) { throw 'Invalid or duplicate ingress registry entry.' }
             $seen[$name]=$true
-            $id = ($name -split '\.')[0]
+            $id = 'route-' + ($name -split '\.')[0]
             $leafCurrent = $false
             if ($route.certificate -match '^cert-[a-f0-9]{32}$') {
                 $path = Join-Path $certDir "$($route.certificate).crt"
@@ -96,13 +96,14 @@ try {
                     } finally { $leaf.Dispose() }
                 } finally { $key.Dispose() }
             }
-            $routers += @("    $id"+':',('      rule: "Host(`{0}`)"' -f $name),'      entryPoints: [websecure]',"      service: $id",'      tls:',"        options: $id")
-            $services += @("    $id"+':','      loadBalancer:','        servers:',"          - url: http://$($route.alias):$($route.port)")
+            $routers += @("    ${id}:",('      rule: "Host(`{0}`)"' -f $name),'      entryPoints: [websecure]',"      service: $id",'      tls:',"        options: $id")
+            $services += @("    ${id}:",'      loadBalancer:','        servers:',"          - url: http://$($route.alias):$($route.port)")
             $certificates += @("    - certFile: /certificates/$($route.certificate).crt","      keyFile: /certificates/$($route.certificate).key")
-            $options += @("    $id"+':','      minVersion: VersionTLS12','      sniStrict: true')
+            $options += @("    ${id}:",'      minVersion: VersionTLS12','      sniStrict: true')
             $zone += "$name. IN A 127.0.0.1"
         }
         function Publish-File([string]$Path,[string]$Content) {
+            if ((Test-Path -LiteralPath $Path -PathType Leaf) -and [IO.File]::ReadAllText($Path) -ceq $Content) { return }
             $tmp = "$Path.next"
             [IO.File]::WriteAllText($tmp,$Content,[Text.UTF8Encoding]::new($false))
             [IO.File]::Move($tmp,$Path,$true)
