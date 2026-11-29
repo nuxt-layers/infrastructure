@@ -6,7 +6,7 @@ param([Parameter(Mandatory)][string]$ImageLock,
       [securestring]$CoolifyApiToken,[string]$ExpectedManagementFingerprint,
       [string]$FileSourceDirectory,[string]$FileRepositoryDirectory,[string]$FilePasswordFile,
       [switch]$AcceptLocalResidualRisk,[switch]$AcceptManagementAuthority,
-      [switch]$AcceptDatabaseRestart,[switch]$AcceptIngressTrustChange,
+      [switch]$AcceptDatabaseRestart,[switch]$AcceptIngressTrustChange,[switch]$AcceptManagementStorageMigration,
       [string]$ObjectRepositoryDirectory,[string]$ObjectPasswordFile,
       [switch]$AcceptObjectDowntime,[ValidateRange(0,23)][int]$ObjectBackupHour=3)
 $ErrorActionPreference = 'Stop'
@@ -44,7 +44,7 @@ if ((Test-Path (Join-Path $backup 'enabled')) -and -not (Test-Path (Join-Path $b
 if (-not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
     & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -AcceptDatabaseRestart
 }
-& (Join-Path $PSScriptRoot 'start-desktop-management.ps1') -ImageLock $lockPath -AcceptManagementAuthority
+& (Join-Path $PSScriptRoot 'start-desktop-management.ps1') -ImageLock $lockPath -AcceptManagementAuthority -AcceptManagementStorageMigration:$AcceptManagementStorageMigration
 & (Join-Path $PSScriptRoot 'start-desktop-support.ps1') -ImageLock $lockPath -AcceptIngressTrustChange:$AcceptIngressTrustChange
 if ($JenaArchive) {
     & (Join-Path $PSScriptRoot 'prepare-desktop-ontology.ps1') -ImageLock $lockPath -JenaArchive $JenaArchive
@@ -86,13 +86,15 @@ if ($ObjectRepositoryDirectory -or $ObjectPasswordFile -or $AcceptObjectDowntime
 }
 & (Join-Path $PSScriptRoot 'register-desktop-maintenance.ps1') @maintenance
 & (Join-Path $PSScriptRoot 'start-desktop-token-maintenance.ps1')
+& (Join-Path $PSScriptRoot 'start-desktop-ingress-maintenance.ps1')
+& (Join-Path $PSScriptRoot 'prepare-desktop-object-maintenance.ps1')
 & (Join-Path $PSScriptRoot 'start-desktop-file-maintenance.ps1')
 & (Join-Path $PSScriptRoot 'verify-development.ps1')
 & (Join-Path $PSScriptRoot 'verify-desktop-support.ps1')
 & (Join-Path $PSScriptRoot 'get-desktop-status.ps1')
-Write-Host 'Persistent Desktop services and Docker-owned credential/file maintenance provisioned. No Windows tasks registered.'
+Write-Host 'Persistent Desktop services and Docker-owned credential, ingress, database and configured backup maintenance provisioned. No Windows tasks registered.'
 $registrationPath=Join-Path $base 'management/registration.json'
 if (-not (Test-Path $registrationPath) -or -not (Get-Content -LiteralPath $registrationPath -Raw | ConvertFrom-Json).probeVerifiedAt) { Write-Warning 'Complete Coolify onboarding, management registration and deployment probe.' }
 if (-not $maintenance.FileSourceDirectory) { Write-Warning 'File backup scheduling is not configured: supply a protected independent repository and consistent export.' }
-Write-Warning 'Consistent object snapshots, restart-intent recovery and ingress renewal require explicit operator execution in this development baseline; automated lifecycle migration is incomplete.'
+if (-not $maintenance.ObjectRepositoryDirectory) { Write-Warning 'Automatic object snapshots not configured: approve independent repository, password and maintenance window.' }
 Write-Host 'Owner protocol, deployment, cross-scope and independent recovery acceptance remain required.'
