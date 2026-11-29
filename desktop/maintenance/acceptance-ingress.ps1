@@ -2,6 +2,8 @@
 # Disposable ingress authority and expiring leaf. No live trust material.
 using namespace System.Security.Cryptography
 using namespace System.Security.Cryptography.X509Certificates
+[CmdletBinding()]
+param([switch]$PrepareHotReload)
 $ErrorActionPreference='Stop'
 foreach ($name in @('authority','certificates','routes','dns')) { $null=New-Item -ItemType Directory -Path "/support/$name" }
 $key=[RSA]::Create(3072)
@@ -29,6 +31,36 @@ try {
     } finally { $ca.Dispose() }
 } finally { $key.Dispose() }
 @{revision=0;routes=@(@{hostname='ingress.development.test';alias='site';port=80;certificate=$old})} | ConvertTo-Json -Depth 5 | Set-Content /support/routes.json
+if ($PrepareHotReload) {
+    # Serve the due leaf before exercising the actual renewal implementation.
+    @'
+http:
+  routers:
+    route-ingress:
+      rule: "Host(`ingress.development.test`)"
+      entryPoints: [websecure]
+      service: route-ingress
+      tls:
+        options: route-ingress
+  services:
+    route-ingress:
+      loadBalancer:
+        servers:
+          - url: http://site:80
+tls:
+  certificates:
+    - certFile: /certificates/cert-00000000000000000000000000000001.crt
+      keyFile: /certificates/cert-00000000000000000000000000000001.key
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: true
+    route-ingress:
+      minVersion: VersionTLS12
+      sniStrict: true
+'@ | Set-Content /support/routes/routes.yaml -Encoding utf8
+    return
+}
 $before=(Get-FileHash /support/authority/ca.crt).Hash
 $r=& /worker/configure.ps1 -WorkerDirectory /support
 if ($r.renewed -ne 1 -or $r.revision -ne 0 -or $r.state -ne 'desired-written-not-protocol-verified') { throw 'Due leaf renewal did not occur.' }
