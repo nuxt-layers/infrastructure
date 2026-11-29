@@ -1,6 +1,6 @@
 #Requires -Version 7
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$ImageLock,[switch]$AcceptManagementAuthority)
+param([Parameter(Mandatory)][string]$ImageLock,[switch]$AcceptManagementAuthority,[switch]$AcceptManagementStorageMigration)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if (-not $AcceptManagementAuthority) { throw 'Coolify management has Docker daemon authority; explicit acceptance required.' }
@@ -36,7 +36,12 @@ if (-not (Test-Path $dir)) {
 foreach ($file in @('coolify.env','management.env','management','management.pub')) {
     if (-not (Test-Path -LiteralPath (Join-Path $dir $file) -PathType Leaf)) { throw 'Incomplete management configuration; reconcile without regenerating secrets.' }
 }
-& (Join-Path $PSScriptRoot 'prepare-desktop-management-data.ps1') -ImageLock $ImageLock -AcceptManagementAuthority
+$base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
+foreach ($path in @('development/object-control','operations','operations/monitor')) {
+    $null=New-Item -ItemType Directory -Force -Path (Join-Path $base $path)
+}
+$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+icacls (Join-Path $base 'operations') /inheritance:r /grant:r "*$($sid):(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' | Out-Null
 $compose = @('compose','--project-name',$project,'--env-file',(Join-Path $dir 'management.env'),'-f',(Join-Path $root 'desktop/compose.management.yaml'))
 $config = (docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
 if (-not $config.networks.control.internal) { throw 'Control persistence must be isolated.' }
@@ -50,10 +55,15 @@ foreach ($name in $expected.Keys) {
         "$($_.published):$($_.target)"
     })
     if ($actual.Count -ne $expected[$name].Count -or ($actual.Count -and (Compare-Object $actual $expected[$name]))) { throw "Unexpected ports: $name" }
-    if ($name -ne 'management-host' -and $s.image -ne $lock[@{coolify='COOLIFY_IMAGE';postgres='COOLIFY_POSTGRES_IMAGE';redis='COOLIFY_REDIS_IMAGE'}[$name]]) { throw 'Image lock differs from persisted configuration; explicit upgrade required.' }
+    if ($name -eq 'coolify') {
+        if ($s.image -ne 'nuxt-layers/desktop-coolify:local' -or $s.build.args.COOLIFY_BASE -ne $lock.COOLIFY_IMAGE -or $s.environment.NUXT_LAYERS_DESKTOP_SHARED_DAEMON -ne '1' -or $s.environment.APP_ENV -ne 'production') { throw 'Coolify derivative does not match reviewed base or local translation policy.' }
+    } elseif ($name -ne 'management-host' -and $s.image -ne $lock[@{postgres='COOLIFY_POSTGRES_IMAGE';redis='COOLIFY_REDIS_IMAGE'}[$name]]) { throw 'Image lock differs from persisted configuration; explicit upgrade required.' }
 }
 Remove-Variable config
-docker @compose up -d --wait --wait-timeout 300
+# Build the reviewed derivative before stopping legacy services.
+docker @compose build coolify management-host
+& (Join-Path $PSScriptRoot 'prepare-desktop-management-data.ps1') -ImageLock $ImageLock -AcceptManagementAuthority -AcceptManagementStorageMigration:$AcceptManagementStorageMigration
+docker @compose up -d --no-build --wait --wait-timeout 300
 # Only the public host identity is read back; never print private credentials.
 docker @compose exec -T management-host ssh-keygen -l -f /host-keys/ssh_host_ed25519_key.pub
 Write-Host 'Management containers started. Coolify onboarding and SSH registration require operator verification.'
