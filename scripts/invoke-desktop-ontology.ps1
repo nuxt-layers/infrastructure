@@ -17,8 +17,7 @@ foreach ($name in @('schema.ttl','data.ttl','shapes.ttl')) {
 }
 if (-not $JenaArchive) {
     $record = Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'NuxtLayers/ontology/runtime.json') -Raw | ConvertFrom-Json
-    if ($record.javaImage -ne $lock.JAVA_IMAGE -or $record.jenaSha512 -ne $lock.JENA_SHA512 -or $record.sourceSha256 -ne (Get-FileHash (Join-Path $source 'Reason.java') -Algorithm SHA256).Hash -or $record.imageId -notmatch '^sha256:[a-f0-9]{64} --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 768m --cpus 1 --pids-limit 96 --tmpfs '/tmp:rw,nosuid,nodev,size=384m,mode=1777' -v "${archive}:/jena.tar.gz:ro" -v "${source}:/runtime:ro" -v "${inputPath}:/input:ro" --entrypoint /bin/sh $lock.JAVA_IMAGE -ec 'mkdir /tmp/jena; timeout 45s tar -xzf /jena.tar.gz -C /tmp/jena --strip-components=1; exec timeout 90s java -Xmx256m -Djava.io.tmpdir=/tmp -cp "/tmp/jena/lib/*" /runtime/Reason.java'
-) { throw 'Prepared runtime differs from reviewed inputs; prepare again explicitly.' }
+    if ($record.javaImage -ne $lock.JAVA_IMAGE -or $record.jenaSha512 -ne $lock.JENA_SHA512 -or $record.sourceSha256 -ne (Get-FileHash (Join-Path $source 'Reason.java') -Algorithm SHA256).Hash -or $record.imageId -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Prepared runtime differs from reviewed inputs; prepare again explicitly.' }
     docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --memory 768m --cpus 1 --pids-limit 96 --tmpfs '/tmp:rw,nosuid,nodev,size=384m,mode=1777' -v "${inputPath}:/input:ro" $record.imageId
     return
 }
