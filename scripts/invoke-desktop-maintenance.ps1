@@ -1,76 +1,72 @@
 #Requires -Version 7
+# Explicit operator action only; never registered with Windows Task Scheduler.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Configuration)
-$ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $true
-$dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\operations'
-$config = Get-Content -LiteralPath $Configuration -Raw | ConvertFrom-Json -AsHashtable
-if ($config.fileBackups) { throw 'Legacy maintenance configuration; re-register through register-desktop-maintenance.ps1 before running.' }
-$guard = [IO.File]::Open((Join-Path $dir 'maintenance.lock'),'OpenOrCreate','ReadWrite','None')
+param([Parameter(Mandatory)][string]$Configuration,[switch]$RunObjectBackup)
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$true
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
+$dir=Join-Path $env:LOCALAPPDATA 'NuxtLayers/operations'
+$config=Get-Content -LiteralPath $Configuration -Raw | ConvertFrom-Json -AsHashtable
+if ($RunObjectBackup -and -not $config.objectBackup) { throw 'Object backup is not configured.' }
+$guard=[IO.File]::Open((Join-Path $dir 'maintenance.lock'),'OpenOrCreate','ReadWrite','None')
 try {
-    $now = [datetime]::UtcNow
-    $result = [ordered]@{ observedAt=$now.ToString('o'); containers=@(); databaseBackup='not-configured'; fileBackup='not-configured'; objectBackup='not-configured'; ingress='unknown'; temporalTokens='not-configured'; temporalCertificates=@(); outcome='unknown' }
-    $path = Join-Path $dir 'status.json'
-    function Publish {
-        $tmp = "$path.tmp"
-        $result | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $tmp -Encoding utf8
-        [IO.File]::Move($tmp,$path,$true)
+    $result=[ordered]@{
+        observedAt=[datetime]::UtcNow.ToString('o');containers=@()
+        containerObservation='unknown';databaseBackup=@{}
+        fileBackup='not-inspected';objectBackup='not-inspected'
+        ingress='unknown';temporalTokens='unknown';temporalCertificates=@()
+        outcome='unknown';failures=@()
     }
-    function Due([string]$Name,[int]$Hours) {
-        $marker = Join-Path $dir "$Name.success"
-        if (-not (Test-Path -LiteralPath $marker)) { return $true }
-        return ((Get-Item -LiteralPath $marker).LastWriteTimeUtc -le $now.AddHours(-$Hours))
-    }
-    function Mark([string]$Name) { Set-Content -LiteralPath (Join-Path $dir "$Name.success") -Value ([datetime]::UtcNow.ToString('o')) }
     try {
-        $result.containers = @((& (Join-Path $PSScriptRoot 'get-desktop-status.ps1')) | ConvertFrom-Json)
-        if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/enabled')) {
-            try {
-                $result.temporalCertificates=@((& (Join-Path $PSScriptRoot 'get-desktop-credential-health.ps1')) | ConvertFrom-Json)
-                $tokenTask=Get-ScheduledTaskInfo -TaskName 'NuxtLayers-Desktop-CredentialMaintenance'
-                if ($tokenTask.LastTaskResult -ne 0 -or $tokenTask.LastRunTime -lt (Get-Date).AddMinutes(-30)) { throw 'Credential maintenance stale or failed.' }
-                $result.temporalTokens='maintenance-observed'
-            } catch { $result.temporalTokens='failed' }
-        }
+        try {
+            $result.containers=@((& (Join-Path $PSScriptRoot 'get-desktop-status.ps1')) | ConvertFrom-Json)
+            $result.containerObservation='observed'
+            if (@($result.containers | Where-Object state -in @('missing','unavailable','degraded','unknown')).Count) { $result.failures+='container-state' }
+        } catch { $result.failures+='container-observation' }
+        try {
+            $result.temporalCertificates=@((& (Join-Path $PSScriptRoot 'get-desktop-credential-health.ps1')) | ConvertFrom-Json)
+            $token=Get-Content -LiteralPath (Join-Path $dir 'temporal-maintenance/status.json') -Raw | ConvertFrom-Json
+            if ($token.state -ne 'observed' -or [datetimeoffset]::Parse([string]$token.observedAt) -lt [datetimeoffset]::UtcNow.AddMinutes(-30)) { throw 'Token renewal unavailable.' }
+            $result.temporalTokens='maintenance-observed'
+            if (@($result.temporalCertificates | Where-Object state -ne 'current').Count) { $result.failures+='temporal-certificates' }
+        } catch { $result.temporalTokens='failed';$result.failures+='temporal-maintenance' }
         try {
             & (Join-Path $PSScriptRoot 'configure-desktop-ingress.ps1') -Operation Ensure | Out-Null
             & (Join-Path $PSScriptRoot 'verify-desktop-support.ps1') | Out-Null
-            $result.ingress = 'dns-tls-route-verified'
-        } catch { $result.ingress = 'degraded' }
+            $result.ingress='dns-tls-route-verified'
+        } catch { $result.ingress='degraded';$result.failures+='ingress' }
         if ($config.databaseBackup) {
-            $result.databaseBackup = 'unknown'
-            if (Due 'database' 24) {
+            foreach ($service in @('postgres-app','postgres-temporal')) {
                 try {
-                    & (Join-Path $PSScriptRoot 'invoke-desktop-database-backup.ps1') -Operation Backup -Type full | Out-Null
-                    Mark 'database'
-                    $result.databaseBackup = 'backup-completed-not-restore-verified'
-                } catch { $result.databaseBackup = 'failed' }
-            } else { $result.databaseBackup = 'previous-backup-not-restore-verified' }
-        }
-        if ($config.fileBackup) {
-            $result.fileBackup = 'unknown'
-            if (Due 'files' 24) {
-                try {
-                    $f = $config.fileBackup
-                    & (Join-Path $PSScriptRoot 'invoke-desktop-file-backup.ps1') -ImageLock $config.imageLock -SourceDirectory $f.sourceDirectory -RepositoryDirectory $f.repositoryDirectory -PasswordFile $f.passwordFile -Operation Backup | Out-Null
-                    Mark 'files'
-                    $result.fileBackup = 'backup-completed-not-restore-verified'
-                } catch { $result.fileBackup = 'failed' }
-            } else { $result.fileBackup = 'previous-backup-not-restore-verified' }
-        }
-        if ($config.objectBackup) {
-            $result.objectBackup = 'scheduled-not-restore-verified'
-            if ((Get-Date).Hour -eq $config.objectBackup.hour -and (Due 'objects' 23)) {
-                try {
-                    $o=$config.objectBackup
-                    & (Join-Path $PSScriptRoot 'invoke-desktop-object-backup.ps1') -ImageLock $config.imageLock -RepositoryDirectory $o.repositoryDirectory -PasswordFile $o.passwordFile -AcceptObjectDowntime | Out-Null
-                    Mark 'objects'
-                    $result.objectBackup='backup-completed-not-restore-verified'
-                } catch { $result.objectBackup='failed' }
+                    $ids=@(docker ps -q --filter 'label=com.docker.compose.project=nuxt-layers-development' --filter "label=com.docker.compose.service=$service")
+                    if ($ids.Count -ne 1) { throw 'Database unavailable.' }
+                    $observation=docker exec -u postgres $ids[0] cat /backup/.nuxt-layers-maintenance.json | ConvertFrom-Json
+                    if ([datetimeoffset]::Parse([string]$observation.observedAt) -lt [datetimeoffset]::UtcNow.AddMinutes(-35)) { throw 'Stale backup evidence.' }
+                    if ($observation.state -notin @('backup-running','backup-completed-not-restore-verified','previous-backup-not-restore-verified','waiting-for-database','waiting-for-initial-operator-backup','invalid-success-marker','clock-invalid','failed')) { throw 'Invalid evidence.' }
+                    $result.databaseBackup[$service]=$observation.state
+                    if ($observation.state -notin @('backup-completed-not-restore-verified','previous-backup-not-restore-verified')) { $result.failures+="backup-$service" }
+                } catch { $result.databaseBackup[$service]='unknown';$result.failures+="backup-$service" }
             }
-            if ((Due 'objects' 48) -and $result.objectBackup -ne 'failed') { $result.objectBackup='overdue' }
-        }
-        $result.outcome = if (@($result.containers | Where-Object state -in @('missing','unavailable','degraded','unknown')).Count -or $result.ingress -eq 'degraded' -or $result.temporalTokens -eq 'failed' -or @($result.temporalCertificates | Where-Object state -ne 'current').Count -or $result.databaseBackup -eq 'failed' -or $result.fileBackup -eq 'failed' -or $result.objectBackup -in @('failed','overdue')) { 'degraded' } else { 'observed-not-full-readiness' }
-    } finally { Publish }
-    if ($result.outcome -eq 'degraded') { throw 'Desktop maintenance detected degraded resources; inspect protected status.json.' }
+        } else { $result.databaseBackup.state='not-configured' }
+        if ($config.fileBackup) {
+            . (Join-Path $PSScriptRoot 'desktop-file-maintenance-profile.ps1')
+            $result.fileBackup=Get-DesktopFileMaintenanceState $config $dir
+            if ($result.fileBackup -notin @('backup-completed-not-restore-verified','previous-backup-not-restore-verified')) { $result.failures+='file-backup' }
+        } else { $result.fileBackup='not-configured' }
+        try {
+            & (Join-Path $PSScriptRoot 'resume-desktop-object-service.ps1') | Out-Null
+            $result.objectBackup=if ($config.objectBackup) { 'operator-required' } else { 'not-configured' }
+            if ($RunObjectBackup) {
+                $o=$config.objectBackup
+                & (Join-Path $PSScriptRoot 'invoke-desktop-object-backup.ps1') -ImageLock $config.imageLock -RepositoryDirectory $o.repositoryDirectory -PasswordFile $o.passwordFile -AcceptObjectDowntime | Out-Null
+                $result.objectBackup='backup-completed-not-restore-verified'
+            }
+        } catch { $result.objectBackup='failed';$result.failures+='object-recovery' }
+        $result.outcome=if ($result.failures.Count) { 'degraded' } else { 'observed-not-full-readiness' }
+    } finally {
+        $path=Join-Path $dir 'status.json'
+        $result | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$path.tmp" -Encoding utf8
+        [IO.File]::Move("$path.tmp",$path,$true)
+    }
+    if ($result.outcome -eq 'degraded') { throw 'Desktop maintenance has degraded or unknown evidence; inspect protected status.json.' }
 } finally { $guard.Dispose() }

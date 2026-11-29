@@ -2,6 +2,9 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
+if (@(docker ps -q --filter 'label=nuxt-layers.scope=desktop-temporal-maintenance').Count) { throw 'Docker-owned token maintenance is already running.' }
 . (Join-Path $PSScriptRoot '../desktop/temporal/credentials.ps1')
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development\temporal-security'
 if (-not (Test-Path (Join-Path $dir 'enabled'))) { return }

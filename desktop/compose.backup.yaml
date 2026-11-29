@@ -2,6 +2,7 @@
 services:
   postgres-app:
     environment:
+      DESKTOP_BACKUP_SCHEDULER: '1'
       PGBACKREST_PG1_USER: nuxt_bootstrap
     image: nuxt-layers/desktop-app-backrest:local
     pull_policy: never
@@ -11,6 +12,7 @@ services:
       - "${LOCAL_CONFIG_DIR:?Required}/backrest/app-password:/run/secrets/backrest_password:ro"
   postgres-temporal:
     environment:
+      DESKTOP_BACKUP_SCHEDULER: '1'
       PGBACKREST_PG1_USER: temporal_bootstrap
     image: nuxt-layers/desktop-temporal-backrest:local
     pull_policy: never

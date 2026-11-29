@@ -4,4 +4,16 @@ if [ "$(id -u)" = 0 ]; then
     chown postgres:postgres /backup
     chmod 700 /backup
 fi
+if [ "${DESKTOP_BACKUP_SCHEDULER:-0}" = 1 ] && [ "${1:-}" = postgres ]; then
+    if [ "$(id -u)" = 0 ]; then
+        gosu postgres /usr/local/bin/schedule &
+    elif [ "$(id -un)" = postgres ]; then
+        /usr/local/bin/schedule &
+    else
+        echo 'Unexpected database scheduler identity.' >&2
+        exit 1
+    fi
+fi
+# Keep the upstream PostgreSQL entrypoint and PostgreSQL PID 1. Docker
+# terminates the scheduler with its database, never independently on Windows.
 exec docker-entrypoint.sh "$@"

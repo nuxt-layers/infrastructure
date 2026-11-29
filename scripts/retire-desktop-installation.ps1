@@ -32,7 +32,7 @@ if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -n
     throw 'Start the local Docker Desktop Linux engine and select desktop-linux before destruction.'
 }
 $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
-$projects=@('nuxt-layers-development','nuxt-layers-management','nuxt-layers-support')
+$projects=@('nuxt-layers-development','nuxt-layers-management','nuxt-layers-support','nuxt-layers-maintenance')
 $directories=@('development','management','support','ontology','operations')
 if ((Test-Path -LiteralPath $base) -and ((Get-Item -LiteralPath $base -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     throw 'Infrastructure state root is a reparse point; reconcile manually.'

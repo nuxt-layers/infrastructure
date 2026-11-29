@@ -14,13 +14,21 @@ Then start Docker Desktop, select `desktop-linux`, and preview the destructive r
 
 The preview checks the local engine, project labels, protected state directories, separately configured recovery paths, and the Coolify daemon directory's ownership marker or empty known bind-directory scaffold (using a transient read-only inspection container). If the plan is correct, repeat without `-WhatIf` and approve the confirmation. If the saved image lock is unavailable, supply `-ImageLock <reviewed-lock>`. The retirement command refuses running legacy tasks and foreign containers that use the selected Docker resources. It removes only the three named Desktop projects, labelled synthetic probe containers, verified Desktop Coolify daemon data, and the known generated local state directories. It preserves external recovery repositories, reviewed dependency cache, unrelated containers and images, Windows security settings and native Debian/Coolify. An unmarked directory is accepted only if it is empty or contains exclusively empty, non-symlink applications, backups, databases, images, services and ssh directories. Unexpected or non-empty unmarked entries are refused. Any non-target deployment, residual network or unexpected path requires explicit reconciliation; never use Docker system prune for this operation.
 
-Do not reprovision with the legacy commands below while the Docker-owned maintenance replacement is pending: they would recreate the Windows scheduled tasks. This retirement procedure does not implement or accept the replacement runtime.
+Use the development baseline below after retirement. The provisioning command now refuses legacy maintenance tasks and never creates new ones.
 
 ## One-time provisioning
 
 Run `./scripts/prepare-desktop-dependencies.ps1` to acquire the Apache Jena 6.3.0 archive, verify its repository-pinned Apache SHA-512, resolve the selected image tags to immutable digests and report the exact pgBackRest package version. The selected tags are an implementation candidate, not runtime acceptance; the command refuses unavailable tags and conflicting existing locks. The PostgreSQL 15 and Redis 7 Alpine streams are resolved once to immutable digests. Optional processing images remain separately reviewed inputs. The command does not start services or alter existing data.
 
-Start Docker Desktop and use elevated PowerShell 7. Copy desktop/images.example.json to a protected local location, record reviewed immutable digest references and the Apache Jena distribution SHA-512, and obtain the matching archive. The optional resolve-desktop-image-lock.ps1 resolves reviewed versioned image references to immutable registry digests. Image selections and exact pgBackRest package compatibility are owner acceptance inputs, not guessed values. Preserve a separately recoverable copy of existing data and configuration before approving database recreation.
+Start Docker Desktop and use elevated PowerShell 7. For the reviewed local dependency cache, the shortest clean installation is:
+
+    docker context use desktop-linux
+    $dependencies = .\scripts\prepare-desktop-dependencies.ps1
+    .\scripts\start-desktop-stack.ps1 -ImageLock $dependencies.ImageLock -PgBackRestVersion $dependencies.PgBackRestVersion -JenaArchive $dependencies.JenaArchive -AcceptLocalResidualRisk -AcceptManagementAuthority -AcceptDatabaseRestart
+
+This builds/pulls only the infrastructure stack and uses the retained reviewed dependency lock. The token worker separately resolves the official Microsoft .NET SDK 10.0 development stream to an immutable image digest on first use; this image includes PowerShell and is a local-development candidate, not a production approval. Do not globally prune images, containers, caches or volumes.
+
+For manual dependency selection, copy desktop/images.example.json to a protected local location, record reviewed immutable digest references and the Apache Jena distribution SHA-512, and obtain the matching archive. The optional resolve-desktop-image-lock.ps1 resolves reviewed versioned image references to immutable registry digests. Image selections and exact pgBackRest package compatibility are owner acceptance inputs, not guessed values. Preserve a separately recoverable copy of existing data and configuration before approving database recreation.
 
     docker context use desktop-linux
     .\scripts\start-desktop-stack.ps1 -ImageLock <reviewed-lock> -PgBackRestVersion <reviewed-package-version> -JenaArchive <verified-archive> -AcceptLocalResidualRisk -AcceptManagementAuthority -AcceptDatabaseRestart
@@ -41,25 +49,27 @@ Prepare an independently held restic repository and an owner-approved consistent
 
 ## Everyday use
 
-Start Docker Desktop. The provisioned containers are persistent and restart unless stopped. Ontology is an on-demand prepared local runtime, not an always-running network service. Separate logged-on operator tasks refresh Temporal tokens and recover interrupted object-service restart intents every 10 minutes, and observe services, renew local ingress leaves and run configured backups every 15 minutes. Long backups cannot monopolise token renewal. Existing services start without another provisioning command. A manually stopped/missing service requires explicit reconciliation; do not delete volumes. Certificate authority rotation, database image upgrades and changed configuration require controlled operation.
+Start Docker Desktop. The persistent provider containers and maintenance workers restart unless explicitly stopped. Quit Docker Desktop (not just close the GUI) to stop the engine and all recurring infrastructure processes. Ontology remains an on-demand isolated invocation. No Windows maintenance tasks are registered. Use:
 
-    .\scripts\verify-desktop-stack.ps1
+    .\scripts\get-desktop-status.ps1
+    .\scripts\verify-development.ps1
+    .\scripts\verify-desktop-support.ps1
 
-Optional independent database restoration drill: add -RestoreDrill. Optional full restic integrity checks: add -CheckFileRepository and -CheckObjectRepository. These are owner-executed, not previously run by the assistant.
+The token worker is network-disabled, has no Docker socket, and renews scoped consumer JWTs every ten minutes. It mounts only the JWT signer files (not the CA signing key), the protected consumer directory, the two worker scripts and its status directory. Because it sees the consumer directory, this is a privileged local infrastructure workload, not a consumer workload. Explicit rotation must remove the scoped worker before replacing JWT keys, then restart it after successful rotation:
 
-### Upgrade existing maintenance tasks without reprovisioning
+    docker rm -f nuxt-layers-desktop-temporal-maintenance
+    .\scripts\rotate-desktop-temporal-security.ps1 -AcceptTemporalRestart
+    .\scripts\start-desktop-token-maintenance.ps1
 
-From the existing infrastructure checkout, in elevated native PowerShell 7 as the same operator:
+Use the authority rotation option only with separate explicit trust-change approval. The PostgreSQL backup images schedule full pgBackRest backups daily after the initial operator backup; the two database identities and repositories remain separate. Configured file backups use a dedicated network-disabled restic worker. Runtime evidence for each worker is still required. The manual status and maintenance command isolates failures and records redacted observations:
 
-    .\scripts\register-desktop-maintenance.ps1 -UpdateLaunchOnly
+    .\scripts\invoke-desktop-maintenance.ps1 -Configuration (Join-Path $env:LOCALAPPDATA 'NuxtLayers/operations/maintenance.json')
 
-The command replaces only the two existing task actions with the installed native PowerShell 7 executable and its supported `-WindowStyle Hidden` option. It migrates the former unsigned launcher action as well as the original direct action, and preserves credentials, backup configuration, principals, triggers and settings. A running task must finish before migration. An unexpected task action is refused. No locally compiled executable is required; keep Smart App Control and all other application-control policies enabled. The obsolete local launcher file is not executed or automatically deleted.
-
-Owner acceptance: inspect both task actions and principals with Get-ScheduledTask, confirm the installed PowerShell path, hidden window argument and unchanged Interactive/Limited principal. Observe a normal 10-minute credential cycle and 15-minute general maintenance cycle. Check Get-ScheduledTaskInfo, Task Scheduler Operational events and Code Integrity events for actual execution results, and check protected status/credential health. A momentary console flash remains possible before PowerShell applies its window style; successful maintenance takes priority. No container restart or full provisioning is needed.
+**Development baseline, not full operational acceptance:** ingress renewal, cold SeaweedFS backup and interrupted object restart recovery are explicit operator actions. Add `-RunObjectBackup` only with configured approved downtime and repository. The previous Coolify daemon bind directory was observed without its ownership marker after a Windows restart; durable Coolify daemon-path reconciliation remains an unresolved gate. Do not depend on this installation for irreplaceable data or production. No full-stack acceptance is claimed. The full-stack verifier refuses success until outstanding lifecycle gates are implemented and accepted. Optional independent database restoration drill: add -RestoreDrill. Optional restic integrity checks: add -CheckFileRepository and -CheckObjectRepository.
 
 ## Local consumers
 
-See [public connection contract](../CONTRACT.md), [consumers](DESKTOP-CONSUMERS.md), [authenticated Temporal](DESKTOP-TEMPORAL.md), [integration](DESKTOP-INTEGRATION.md), [backup](DESKTOP-BACKUP.md) and [ingress](DESKTOP-SUPPORT.md). Allocate credentials only for an artefact that needs them; never distribute bootstrap or control-plane credentials. The maintenance task stores redacted observations in %LOCALAPPDATA%\NuxtLayers\operations\status.json. No synthetic result establishes production readiness or business correctness.
+See [public connection contract](../CONTRACT.md), [consumers](DESKTOP-CONSUMERS.md), [authenticated Temporal](DESKTOP-TEMPORAL.md), [integration](DESKTOP-INTEGRATION.md), [backup](DESKTOP-BACKUP.md) and [ingress](DESKTOP-SUPPORT.md). Allocate credentials only for an artefact that needs them; never distribute bootstrap or control-plane credentials. The explicit operator maintenance command stores redacted observations in %LOCALAPPDATA%\NuxtLayers\operations\status.json. No synthetic result establishes production readiness or business correctness.
 
 Follow [owner acceptance](DESKTOP-OWNER-ACCEPTANCE.md) for the end-to-end execution and restart evidence. No accepted runtime result is inferred from the committed code.
 

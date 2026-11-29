@@ -7,7 +7,7 @@ Do not run these checks on native Debian or on production data. Keep the Docker 
 3. Complete the local Coolify initial administrator and API-token onboarding; register the pinned management SSH host and run deploy-desktop-coolify-probe.ps1. Confirm the Coolify proxy remains disabled and the loopback resource is served by the expected daemon path.
 4. Run the full-stack verifier. Trigger a first file and object backup before relying on scheduled recovery. Use the existing scoped role, Postgres phase-2, Temporal H2 and supporting/hosting acceptance suites against disposable fixtures; verify actual Desktop runtime credentials independently. Do not run destructive fixtures against persistent development volumes.
 5. Perform the independent recovery drill; inspect application tables/extensions and Temporal history with their owners, verify object buckets, metadata and checksums using restored scoped credentials, and restore the file backup into an empty separate directory. Do not promote or overwrite live data.
-6. Quit and restart Docker Desktop without running the provisioning script. Verify all previously provisioned containers restart, Coolify's daemon path and probe survive, scoped credentials remain usable, and maintenance is scheduled. Independent LAN/public exposure probes must confirm the local firewall and loopback policy before use. Do not publish an endpoint for these checks.
+6. Quit and restart Docker Desktop without running the provisioning script. Verify all previously provisioned containers and scoped token/file maintenance workers restart, database-local backup scheduling resumes, Coolify's daemon path and probe survive, scoped credentials remain usable, and no Nuxt Layers Desktop Windows tasks exist. Ingress renewal and object backup/recovery are explicit operator operations in this baseline; automated migration remains outstanding. Independent LAN/public exposure probes must confirm the local firewall and loopback policy before use. Do not publish an endpoint for these checks.
 7. Record owner acceptance, observed versions, recovery-point/restore timing, failed or unknown gates and any accepted local residual risk. No production readiness or third-party provider assurance follows.
 
 Commands:
@@ -16,4 +16,4 @@ Commands:
     .\scripts\get-desktop-credential-health.ps1
     .\scripts\get-desktop-status.ps1
 
-The verification command is intentionally fail-closed if Coolify deployment evidence or backup scheduling is missing. No tests or builds have been run by the assistant.
+The full-stack verifier cannot establish complete acceptance in this development baseline, including the unresolved Coolify persistence and automatic maintenance gates. Use get-desktop-status, verify-development and verify-desktop-support for development checks. No tests or builds have been run by the assistant.

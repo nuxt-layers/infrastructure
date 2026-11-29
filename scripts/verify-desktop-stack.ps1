@@ -21,10 +21,12 @@ $certificates=@((& (Join-Path $PSScriptRoot 'get-desktop-credential-health.ps1')
 if (@($certificates | Where-Object state -ne 'current').Count) { throw 'Temporal credential renewal required.' }
 $config=Get-Content -LiteralPath (Join-Path $dir 'operations/maintenance.json') -Raw | ConvertFrom-Json
 if (-not $config.databaseBackup -or -not $config.fileBackup -or -not $config.objectBackup) { throw 'All three recovery schedules must be configured before full Desktop operational acceptance.' }
-foreach ($task in @('NuxtLayers-Desktop-Maintenance','NuxtLayers-Desktop-CredentialMaintenance')) {
-    $entry=Get-ScheduledTask -TaskName $task
-    if ($entry.State -eq 'Disabled') { throw "Required maintenance task disabled: $task" }
-}
+if (@(Get-ScheduledTask -TaskName 'NuxtLayers-Desktop-*' -ErrorAction SilentlyContinue).Count) { throw 'Legacy Windows maintenance tasks must be absent.' }
+$tokenStatus=Get-Content -LiteralPath (Join-Path $dir 'operations/temporal-maintenance/status.json') -Raw | ConvertFrom-Json
+if ($tokenStatus.state -ne 'observed' -or [datetimeoffset]::Parse([string]$tokenStatus.observedAt) -lt [datetimeoffset]::UtcNow.AddMinutes(-30)) { throw 'Docker-owned token maintenance failed or stale.' }
+. (Join-Path $PSScriptRoot 'desktop-file-maintenance-profile.ps1')
+$fileState=Get-DesktopFileMaintenanceState ($config | ConvertTo-Json -Depth 6 | ConvertFrom-Json -AsHashtable) (Join-Path $dir 'operations')
+if ($fileState -notin @('backup-completed-not-restore-verified','previous-backup-not-restore-verified')) { throw 'File backup worker has no current successful evidence.' }
 $f=$config.fileBackup
 $o=$config.objectBackup
 if ($CheckFileRepository) {
@@ -39,4 +41,4 @@ if ($RestoreDrill) {
     & (Join-Path $PSScriptRoot 'restore-desktop-database.ps1') -Scope Temporal -RestoreId $id
     & (Join-Path $PSScriptRoot 'invoke-desktop-object-backup.ps1') -ImageLock $config.imageLock -RepositoryDirectory $o.repositoryDirectory -PasswordFile $o.passwordFile -Operation Restore -RestoreId $id
 }
-Write-Host 'Observed infrastructure gates passed. Cross-owner protocol checks, source-owner logical recovery and independent LAN/restart acceptance remain separate.'
+throw 'Development baseline observations complete; database scheduler acceptance, automatic object backup, ingress renewal and restart persistence acceptance remain outstanding. Full-stack acceptance cannot pass yet.'
