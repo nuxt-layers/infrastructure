@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "scope": "docker-desktop-development",
+  "policy": "Deferred gates are not passes or waivers. The accountable owner supplies evidence before relying on the resource; installation acceptance requires all applicable gates. No application-specific credentials or backup profiles provisioned merely to satisfy development readiness.",
+  "gates": [
+    {
+      "id": "INF-01",
+      "milestone": "infrastructure-development",
+      "owner": "Infrastructure",
+      "criterion": "Final Docker Desktop shutdown/restart and management volume persistence",
+      "procedure": "verify-desktop-development-readiness.ps1 Capture/VerifyStopped/VerifyRestarted",
+      "state": "required-before-milestone"
+    },
+    {
+      "id": "SEC-01",
+      "milestone": "infrastructure-development",
+      "owner": "Infrastructure",
+      "criterion": "Isolated Temporal leaf and authority staging, trust and scope checks",
+      "procedure": "verify-desktop-development-readiness.ps1 Certificates",
+      "state": "required-before-milestone"
+    },
+    {
+      "id": "SEC-02",
+      "milestone": "infrastructure-development",
+      "owner": "Infrastructure",
+      "criterion": "Isolated Traefik certificate hot reload with original and replacement TLS fingerprints",
+      "procedure": "verify-desktop-development-readiness.ps1 Certificates",
+      "state": "required-before-milestone"
+    },
+    {
+      "id": "DB-01",
+      "milestone": "artefact-integration",
+      "owner": "Each database-owning artefact",
+      "criterion": "Scoped owner roles, migrations, tenant and cross-owner denial; owner-level logical/PITR recovery",
+      "procedure": "new-desktop-database-owner.ps1; owner acceptance",
+      "state": "deferred"
+    },
+    {
+      "id": "WF-01",
+      "milestone": "artefact-integration",
+      "owner": "Workflow",
+      "criterion": "Live consumer JWT refresh/reload, server role and namespace denial",
+      "procedure": "new-desktop-temporal-consumer.ps1; Workflow protocol acceptance",
+      "state": "deferred"
+    },
+    {
+      "id": "WF-02",
+      "milestone": "artefact-integration",
+      "owner": "Workflow + Infrastructure",
+      "criterion": "Live coordinated leaf/authority rotation and reconnection",
+      "procedure": "rotate-desktop-temporal-security.ps1; consumer rotation drill",
+      "state": "deferred"
+    },
+    {
+      "id": "ST-01",
+      "milestone": "artefact-integration",
+      "owner": "Storage",
+      "criterion": "Scoped S3 bucket access, cross-bucket denial, object semantics",
+      "procedure": "new-desktop-object-owner.ps1; Storage acceptance",
+      "state": "deferred"
+    },
+    {
+      "id": "ST-02",
+      "milestone": "artefact-integration",
+      "owner": "Storage + Infrastructure",
+      "criterion": "Approved independent object repository/window, real scheduled cold snapshot and independent owner-verified recovery",
+      "procedure": "prepare-desktop-object-maintenance.ps1; invoke-desktop-object-backup.ps1 Restore",
+      "state": "deferred"
+    },
+    {
+      "id": "ML-01",
+      "milestone": "artefact-integration",
+      "owner": "Mailer",
+      "criterion": "Synthetic SMTP delivery and owner-level retry/failure behaviour",
+      "procedure": "Mailer acceptance with Mailpit",
+      "state": "deferred"
+    },
+    {
+      "id": "ONT-01",
+      "milestone": "artefact-integration",
+      "owner": "Ontology consumer",
+      "criterion": "Actual owner Turtle/SHACL inference, nonconformance and isolation",
+      "procedure": "invoke-desktop-ontology.ps1; owner acceptance",
+      "state": "deferred"
+    },
+    {
+      "id": "SH-01",
+      "milestone": "artefact-integration",
+      "owner": "Site Hosting",
+      "criterion": "Authorised route revisions, tenant/hostname binding, applied TLS and live renewal continuity",
+      "procedure": "configure-desktop-ingress.ps1; Site Hosting acceptance",
+      "state": "deferred"
+    },
+    {
+      "id": "APP-01",
+      "milestone": "application-composition",
+      "owner": "Host composition + Infrastructure",
+      "criterion": "Coolify onboarding, verified SSH registration, reference deployment and restart persistence",
+      "procedure": "register-desktop-coolify-host.ps1; deploy-desktop-coolify-probe.ps1",
+      "state": "deferred"
+    },
+    {
+      "id": "APP-02",
+      "milestone": "application-composition",
+      "owner": "Host composition + data owners",
+      "criterion": "Independent database/file backup custody, consistent exports, live scheduling, recovery and retention requirements",
+      "procedure": "verify-desktop-stack.ps1; independent owner restore drills",
+      "state": "deferred"
+    },
+    {
+      "id": "APP-03",
+      "milestone": "application-composition",
+      "owner": "Host composition + Observability",
+      "criterion": "Application-specific monitoring, actual failure/recovery evidence, external isolation, trusted time and readiness",
+      "procedure": "installation acceptance and provider checks",
+      "state": "deferred"
+    },
+    {
+      "id": "APP-04",
+      "milestone": "application-composition",
+      "owner": "Host composition + Infrastructure",
+      "criterion": "Complete composed installation restart and recovery; real consumer credentials remain usable",
+      "procedure": "verify-desktop-stack.ps1; complete installation acceptance",
+      "state": "deferred"
+    }
+  ]
+}
