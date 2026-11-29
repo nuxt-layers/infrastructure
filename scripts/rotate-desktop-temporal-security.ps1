@@ -10,6 +10,7 @@ if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:COMPOSE_FILE -or $env:COMP
 # worker before replacing signing keys; restart only after successful rotation.
 if (@(docker ps -aq --filter 'label=nuxt-layers.scope=desktop-temporal-maintenance').Count) { throw 'Remove the Desktop Temporal maintenance container before rotation, then rerun start-desktop-token-maintenance.ps1 after successful rotation.' }
 . (Join-Path $PSScriptRoot '../desktop/temporal/credentials.ps1')
+. (Join-Path $PSScriptRoot '../desktop/temporal/rotation-stage.ps1')
 $development=Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
 $dir=Join-Path $development 'temporal-security'
 if (-not (Test-Path (Join-Path $dir 'enabled'))) { throw 'Authenticated Temporal not provisioned.' }
@@ -26,36 +27,10 @@ try {
     $stage=Join-Path $development "temporal-rotation-$id"
     $previous=Join-Path $development "temporal-previous-$id"
     $null=New-Item -ItemType Directory -Path $stage,$previous
-    if ($Scope -eq 'Authority') {
-        New-DesktopTemporalAuthority $stage
-    } else {
-        foreach ($folder in @('authority','public','server','operator','consumers')) { $null=New-Item -ItemType Directory -Path (Join-Path $stage $folder) }
-        Copy-Item -LiteralPath (Join-Path $dir 'authority/ca.crt'),(Join-Path $dir 'authority/ca.key'),(Join-Path $dir 'authority/jwt.crt'),(Join-Path $dir 'authority/jwt.key') -Destination (Join-Path $stage 'authority')
-        Copy-Item -LiteralPath (Join-Path $dir 'public/jwks.json') -Destination (Join-Path $stage 'public')
-        foreach ($folder in @('server','operator')) { Copy-Item -LiteralPath (Join-Path $stage 'authority/ca.crt') -Destination (Join-Path $stage "$folder/ca.crt") }
-        New-DesktopTemporalLeaf (Join-Path $stage 'authority') 'temporal' (Join-Path $stage 'server') 'internode' $true $true
-        New-DesktopTemporalLeaf (Join-Path $stage 'authority') 'temporal' (Join-Path $stage 'server') 'frontend' $true $false
-        New-DesktopTemporalLeaf (Join-Path $stage 'authority') 'desktop-operator' (Join-Path $stage 'operator') 'client' $false $true
-    }
-    foreach ($folder in Get-ChildItem -LiteralPath (Join-Path $dir 'consumers') -Directory) {
-        if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected consumer directory.' }
-        $m=Get-Content -LiteralPath (Join-Path $folder.FullName 'connection.json') -Raw | ConvertFrom-Json
-        if ($m.owner -notmatch '^[a-z][a-z0-9-]{1,29}[a-z0-9]$' -or $m.role -notin @('Reader','Writer','Worker') -or $m.namespace -cne "nl-$($m.owner)" -or $folder.Name -cne "$($m.owner)-$($m.role.ToLowerInvariant())") { throw 'Unexpected consumer manifest.' }
-        $dest=Join-Path $stage "consumers/$($folder.Name)"
-        $null=New-Item -ItemType Directory -Path $dest
-        Copy-Item -LiteralPath (Join-Path $folder.FullName 'connection.json') -Destination $dest
-        Copy-Item -LiteralPath (Join-Path $stage 'authority/ca.crt') -Destination (Join-Path $dest 'ca.crt')
-        New-DesktopTemporalLeaf (Join-Path $stage 'authority') $folder.Name $dest 'client' $false $true
-        $namespace=$m.namespace
-        $permissions=switch ($m.role) {
-            'Reader' { @("${namespace}:read") }
-            'Writer' { @("${namespace}:write") }
-            'Worker' { @("${namespace}:write","${namespace}:worker") }
-        }
-        Write-DesktopPrivateText (Join-Path $dest 'token.jwt') (New-DesktopTemporalToken (Join-Path $stage 'authority') $folder.Name $permissions 60)
-    }
+    New-DesktopTemporalRotationStage -Directory $dir -StageDirectory $stage -Scope $Scope
     $compose=@('compose','--project-name','nuxt-layers-development','--env-file',(Join-Path $development 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml'))
-    if (Test-Path (Join-Path $development 'backrest/enabled')) { $compose+=@('-f',(Join-Path $root 'desktop/compose.backup.yaml')) }
+    . (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
+    if (Test-Path (Join-Path $development 'backrest/enabled')) { $compose+=@(Get-DesktopBackupOverlay $development $root) }
     $compose+=@('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml'))
     $state=@{scope=$Scope;rotationId=$id;previous=$previous;stage=$stage;requestedAt=[datetime]::UtcNow.ToString('o')}
     $state | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding utf8
