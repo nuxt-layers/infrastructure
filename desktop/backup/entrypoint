@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+if [ "$(id -u)" = 0 ]; then
+    chown postgres:postgres /backup
+    chmod 700 /backup
+fi
+exec docker-entrypoint.sh "$@"

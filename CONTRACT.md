@@ -1,0 +1,29 @@
+# Infrastructure public connection and lifecycle contract
+
+Infrastructure is the host build and operational specification, not a Nuxt capability or business persistence owner. Governing architecture: [Infrastructure](https://github.com/nuxt-layers/architecture/blob/master/docs/infrastructure/infrastructure/infrastructure-record.md). Consumers receive only their own host-supplied server-side connections. No provider secrets enter client bundles, source control or diagnostics.
+
+## Docker Desktop local connections
+
+| Resource | Windows host endpoint | Scope / supplied material |
+| --- | --- | --- |
+| Application PostgreSQL | 127.0.0.1:5432 / nuxt_layers | Separate owner migration, runtime and diagnostic JSON files (schema in desktop/contracts); never bootstrap credentials |
+| Temporal | 127.0.0.1:7233 | Existing local H1 database isolation; frontend currently unauthenticated. Synthetic-only; not an accepted authenticated transport |
+| S3 | http://127.0.0.1:8333 | Local operator credential currently provisioned; not a runtime consumer credential |
+| SMTP / mail inspection | 127.0.0.1:1025 / http://127.0.0.1:8025 | Synthetic mail only; no external relay or real personal data |
+| Ingress | https://ingress.development.test:443 | Explicit local leaf trust; exact hostname fixture only |
+| DNS | 127.0.0.1:5353 TCP/UDP | Synthetic development.test zone; explicit resolver |
+| Coolify | http://127.0.0.1:8000 | Local authorised workstation infrastructure operators only; never application credentials |
+| Ontology | scripts/invoke-desktop-ontology.ps1 | Bounded network-disabled Jena invocation; owner-provided Turtle and SHACL, exit 2 means nonconformance |
+
+Containers use their explicitly assigned networks, not Windows loopback. Do not join the private Temporal database or Coolify control networks. Host composition translates these provider details into each artefact's public ports.
+
+## Lifecycle
+
+- Provision: scripts/start-desktop-stack.ps1; explicit local risk and management authority acknowledgements and reviewed image lock.
+- Allocate database owner: scripts/new-desktop-database-owner.ps1. Owner creates schema migrations, grants, RLS and business/outbox records. Role creation is not isolation acceptance.
+- Observe: scripts/get-desktop-status.ps1 returns project/service/state/observedAt; container health does not imply protocol or business readiness.
+- Database protection: scripts/enable-desktop-database-backup.ps1 then invoke-desktop-database-backup.ps1; independent encrypted application and Temporal pgBackRest repositories; no automatic expiration. Restored data must be independently verified before any promotion.
+- File protection: scripts/invoke-desktop-file-backup.ps1; explicit protected restic repository, separate password file, consistent owner-approved export, independent empty restore destination.
+- Maintenance: scripts/register-desktop-maintenance.ps1; protected local status file, daily configured backups and periodic container/TLS observations. Missing observations or stale timestamps are unknown, not healthy.
+
+Native Debian/Coolify and future Hetzner deployment retain their independent manifests and procedures. Local credentials, development certificates and backup volumes must never be reused in production. No public endpoints, paid activation or production acceptance implied.

@@ -33,6 +33,13 @@ foreach ($name in @('app-password','temporal-password','provision.sql','s3.json'
     if (-not (Test-Path -LiteralPath (Join-Path $dir $name))) { throw 'Incomplete protected configuration; reconcile without regenerating credentials.' }
 }
 $compose = @('compose','--project-name',$project,'--env-file',(Join-Path $dir 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml'))
+$backrestEnabled = Test-Path (Join-Path $dir 'backrest/enabled')
+if ($backrestEnabled) {
+    foreach ($name in @('app-password','temporal-password','package-version')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $dir "backrest/$name") -PathType Leaf)) { throw 'Incomplete database backup configuration.' }
+    }
+    $compose += @('-f',(Join-Path $root 'desktop/compose.backup.yaml'))
+}
 # Validate rendered bindings without displaying interpolated credentials.
 $rendered = (Invoke-Docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
 $expected = @{ 'postgres-app'=@(5432); 'postgres-temporal'=@(); temporal=@(7233); seaweedfs=@(8333); mailpit=@(1025,8025) }
@@ -46,7 +53,10 @@ foreach ($name in $expected.Keys) {
         if ($p.host_ip -ne '127.0.0.1' -or $p.protocol -ne 'tcp' -or "$($p.target)" -ne "$($p.published)") { throw "Unsafe binding: $name" }
     }
     if ($ports.Count -ne $expected[$name].Count -or ($ports.Count -and (Compare-Object @($ports.target | Sort-Object) @($expected[$name] | Sort-Object)))) { throw "Unexpected ports: $name" }
-    if ($name -ne 'postgres-app' -and $service.image -notmatch '@sha256:[a-f0-9]{64}$') { throw "Unpinned image: $name" }
+    if ($backrestEnabled -and $name -in @('postgres-app','postgres-temporal')) {
+        $tag = if ($name -eq 'postgres-app') { 'nuxt-layers/desktop-app-backrest:local' } else { 'nuxt-layers/desktop-temporal-backrest:local' }
+        if ($service.image -ne $tag -or -not @(docker image ls --filter "reference=$tag" --format '{{.ID}}').Count) { throw "Backup-enabled database image missing: $name" }
+    } elseif ($name -ne 'postgres-app' -and $service.image -notmatch '@sha256:[a-f0-9]{64}$') { throw "Unpinned image: $name" }
 }
 Remove-Variable rendered
 # Do not silently replace existing image or data; explicit rebuild is separate.
