@@ -31,7 +31,8 @@ try {
             if (@($result.temporalCertificates | Where-Object state -ne 'current').Count) { $result.failures+='temporal-certificates' }
         } catch { $result.temporalTokens='failed';$result.failures+='temporal-maintenance' }
         try {
-            & (Join-Path $PSScriptRoot 'configure-desktop-ingress.ps1') -Operation Ensure | Out-Null
+            $ingress=Get-Content -LiteralPath (Join-Path $dir 'ingress-maintenance/status.json') -Raw | ConvertFrom-Json
+            if ($ingress.state -ne 'desired-written-not-protocol-verified' -or [datetimeoffset]$ingress.observedAt -lt [datetimeoffset]::UtcNow.AddMinutes(-35)) { throw 'Ingress maintenance stale or degraded.' }
             & (Join-Path $PSScriptRoot 'verify-desktop-support.ps1') | Out-Null
             $result.ingress='dns-tls-route-verified'
         } catch { $result.ingress='degraded';$result.failures+='ingress' }
@@ -55,13 +56,22 @@ try {
         } else { $result.fileBackup='not-configured' }
         try {
             & (Join-Path $PSScriptRoot 'resume-desktop-object-service.ps1') | Out-Null
-            $result.objectBackup=if ($config.objectBackup) { 'operator-required' } else { 'not-configured' }
+            $objectPath=Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/object-control/status.json'
+            $object=Get-Content -LiteralPath $objectPath -Raw | ConvertFrom-Json
+            if ([datetimeoffset]$object.observedAt -lt [datetimeoffset]::UtcNow.AddMinutes(-5)) { throw 'Object controller observation stale.' }
+            $result.objectBackup=$object.state
+            if ($object.state -in @('failed','restart-recovery-required','configuration-invalid','invalid-success-marker','clock-invalid','writer-busy-or-interrupted')) { $result.failures+='object-controller' }
             if ($RunObjectBackup) {
                 $o=$config.objectBackup
                 & (Join-Path $PSScriptRoot 'invoke-desktop-object-backup.ps1') -ImageLock $config.imageLock -RepositoryDirectory $o.repositoryDirectory -PasswordFile $o.passwordFile -AcceptObjectDowntime | Out-Null
                 $result.objectBackup='backup-completed-not-restore-verified'
             }
         } catch { $result.objectBackup='failed';$result.failures+='object-recovery' }
+        try {
+            $monitor=Get-Content -LiteralPath (Join-Path $dir 'monitor/status.json') -Raw | ConvertFrom-Json
+            if ($monitor.outcome -ne 'observed-not-full-readiness' -or [datetimeoffset]$monitor.observedAt -lt [datetimeoffset]::UtcNow.AddMinutes(-5)) { throw 'Monitoring unavailable.' }
+            $result.monitor='observed-not-full-readiness'
+        } catch { $result.monitor='degraded';$result.failures+='monitor' }
         $result.outcome=if ($result.failures.Count) { 'degraded' } else { 'observed-not-full-readiness' }
     } finally {
         $path=Join-Path $dir 'status.json'
