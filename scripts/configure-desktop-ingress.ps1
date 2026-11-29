@@ -59,7 +59,9 @@ try {
         $services = @('  services:')
         $certificates = @('tls:','  certificates:')
         $options = @('  options:','    default:','      minVersion: VersionTLS12','      sniStrict: true')
-        $hosts = @()
+        # The file plugin supplies authoritative NXDOMAIN/NODATA, unlike hosts alone.
+        $serial = [uint32]([long]$state.revision + 1)
+        $zone = @('$ORIGIN development.test.','$TTL 60',"@ IN SOA ingress.development.test. hostmaster.development.test. ($serial 60 60 3600 60)",'@ IN NS ingress.development.test.')
         $seen = @{}
         foreach ($route in $state.routes) {
             $name = [string]$route.hostname
@@ -98,7 +100,7 @@ try {
             $services += @("    $id"+':','      loadBalancer:','        servers:',"          - url: http://$($route.alias):$($route.port)")
             $certificates += @("    - certFile: /certificates/$($route.certificate).crt","      keyFile: /certificates/$($route.certificate).key")
             $options += @("    $id"+':','      minVersion: VersionTLS12','      sniStrict: true')
-            $hosts += "127.0.0.1 $name"
+            $zone += "$name. IN A 127.0.0.1"
         }
         function Publish-File([string]$Path,[string]$Content) {
             $tmp = "$Path.next"
@@ -108,11 +110,10 @@ try {
         # Desired state is retained before applying route and DNS files.
         Publish-File $manifest ($state | ConvertTo-Json -Depth 8)
         Publish-File (Join-Path $dir 'routes/routes.yaml') (($routers+$services+$certificates+$options) -join "`n")
-        Publish-File (Join-Path $dir 'dns/hosts') (($hosts -join "`n")+"`n")
-        Publish-File (Join-Path $dir 'dns/Corefile') @'
+        Publish-File (Join-Path $dir 'dns/development.test.zone') (($zone -join "`n")+"`n")
+        Publish-File (Join-Path $dir 'dns/Corefile.authoritative') @'
 development.test:53 {
-    hosts /config/hosts development.test {
-        ttl 60
+    file /config/development.test.zone development.test {
         reload 5s
     }
     errors
