@@ -41,4 +41,5 @@ if ($RestoreDrill) {
     & (Join-Path $PSScriptRoot 'restore-desktop-database.ps1') -Scope Temporal -RestoreId $id
     & (Join-Path $PSScriptRoot 'invoke-desktop-object-backup.ps1') -ImageLock $config.imageLock -RepositoryDirectory $o.repositoryDirectory -PasswordFile $o.passwordFile -Operation Restore -RestoreId $id
 }
-throw 'Development baseline observations complete; database scheduler acceptance, automatic object backup, ingress renewal and restart persistence acceptance remain outstanding. Full-stack acceptance cannot pass yet.'
+& (Join-Path $PSScriptRoot 'verify-desktop-autonomous-operations.ps1') -ObservationsOnly
+throw 'Full operational acceptance still requires live scheduled backup/recovery, due certificate reload, deployment restart persistence, independent custody and consumer-level protocol evidence. No full-stack PASS inferred.'
