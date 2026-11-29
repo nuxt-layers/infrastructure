@@ -2,6 +2,20 @@
 
 This is the everyday Windows backend, independently of native Debian/Coolify and future Hetzner. It uses the Docker Desktop Linux engine only. Do not start the native Debian stack concurrently, modify its installation, share credentials/volumes or activate public infrastructure.
 
+## Retire the superseded disposable installation
+
+For the owner-approved clean-install replacement only, use elevated native PowerShell 7. No backup or migration of disposable development state is required. First remove the legacy Windows tasks, even with Docker Desktop stopped:
+
+    .\scripts\retire-desktop-installation.ps1 -TasksOnly
+
+Then start Docker Desktop, select `desktop-linux`, and preview the destructive retirement:
+
+    .\scripts\retire-desktop-installation.ps1 -DestroyDisposableInstallation -WhatIf
+
+The preview checks the local engine, project labels, protected state directories, separately configured recovery paths, and the Coolify daemon directory's ownership marker (using a transient read-only inspection container). If the plan is correct, repeat without `-WhatIf` and approve the confirmation. If the saved image lock is unavailable, supply `-ImageLock <reviewed-lock>`. The retirement command refuses running legacy tasks and foreign containers that use the selected Docker resources. It removes only the three named Desktop projects, labelled synthetic probe containers, marked Desktop Coolify daemon data, and the known generated local state directories. It preserves external recovery repositories, reviewed dependency cache, unrelated containers and images, Windows security settings and native Debian/Coolify. Any non-target deployment, residual network or unexpected path requires explicit reconciliation; never use Docker system prune for this operation.
+
+Do not reprovision with the legacy commands below while the Docker-owned maintenance replacement is pending: they would recreate the Windows scheduled tasks. This retirement procedure does not implement or accept the replacement runtime.
+
 ## One-time provisioning
 
 Run `./scripts/prepare-desktop-dependencies.ps1` to acquire the Apache Jena 6.3.0 archive, verify its repository-pinned Apache SHA-512, resolve the selected image tags to immutable digests and report the exact pgBackRest package version. The selected tags are an implementation candidate, not runtime acceptance; the command refuses unavailable tags and conflicting existing locks. The PostgreSQL 15 and Redis 7 Alpine streams are resolved once to immutable digests. Optional processing images remain separately reviewed inputs. The command does not start services or alter existing data.
