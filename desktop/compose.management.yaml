@@ -70,6 +70,7 @@ services:
       args:
         CLI_IMAGE: ${DOCKER_CLI_IMAGE:?Reviewed Docker CLI digest required}
     image: nuxt-layers/desktop-management:local
+    pull_policy: build
     restart: unless-stopped
     init: true
     volumes:

@@ -8,7 +8,7 @@ if (!caPath) throw new Error('Explicit local CA required');
 const ca = readFileSync(caPath);
 const host = 'ingress.development.test';
 const resolver = new Resolver({ timeout: 3000, tries: 1 });
-resolver.setServers(['127.0.0.1:5353']);
+resolver.setServers(['127.0.0.1:15353']);
 assert.deepEqual(await resolver.resolve4(host), ['127.0.0.1']);
 await assert.rejects(() => resolver.resolve4('unregistered.development.test'), e => ['ENOTFOUND','ENODATA','EREFUSED'].includes(e.code));
 await assert.rejects(() => resolver.resolve4('example.org'), e => ['EREFUSED','ENOTFOUND','ENODATA'].includes(e.code));

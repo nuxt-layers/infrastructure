@@ -1,6 +1,6 @@
 # Local DNS and ingress
 
-The persistent Traefik and CoreDNS services bind only 127.0.0.1:443 and 127.0.0.1:5353 (TCP/UDP). DNS answers only registered exact development.test names, refuses other zones, and is not the Windows system resolver. No public CA or machine trust-store modification. The protected ingress authority signs 30-day exact-host leaves and the maintenance task renews leaves before expiry. Only certificates and leaf keys, never the signing authority, are mounted into Traefik. CA renewal remains explicit.
+The persistent Traefik and CoreDNS services bind only 127.0.0.1:443 and 127.0.0.1:15353 (TCP/UDP). DNS answers only registered exact development.test names, refuses other zones, and is not the Windows system resolver. No public CA or machine trust-store modification. The protected ingress authority signs 30-day exact-host leaves and the maintenance task renews leaves before expiry. Only certificates and leaf keys, never the signing authority, are mounted into Traefik. CA renewal remains explicit.
 
 The fixture ingress.development.test is always present. The operator can publish or withdraw an exact synthetic route using the protected registry revision and an already approved target alias on nuxt-layers-support_ingress:
 
