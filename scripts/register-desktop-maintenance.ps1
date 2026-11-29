@@ -27,35 +27,12 @@ $path = Join-Path $dir 'maintenance.json'
 $script = Join-Path $PSScriptRoot 'invoke-desktop-maintenance.ps1'
 $credentialScript = Join-Path $PSScriptRoot 'invoke-desktop-credential-maintenance.ps1'
 
-function New-DesktopMaintenanceLauncher {
-    # Use the Windows inbox .NET Framework compiler; no downloads, policy
-    # bypasses or Windows Script Host dependency. Fail before changing tasks.
-    $compiler = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
-        throw 'Windows .NET Framework 64-bit C# compiler is required for windowless maintenance.'
-    }
-    $source = Join-Path $PSScriptRoot 'DesktopMaintenanceLauncher.cs'
-    $hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
-    $launcher = Join-Path $dir "DesktopMaintenanceLauncher-$hash.exe"
-    if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) {
-        $temporary = Join-Path $dir "DesktopMaintenanceLauncher-$([guid]::NewGuid()).exe"
-        try {
-            & $compiler /nologo /target:winexe /optimize+ "/out:$temporary" $source | Out-Host
-            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $temporary -PathType Leaf)) {
-                throw 'Could not build the windowless maintenance launcher.'
-            }
-            Move-Item -LiteralPath $temporary -Destination $launcher -ErrorAction Stop
-        } finally {
-            if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
-        }
-    }
-    return $launcher
-}
-
-function New-DesktopMaintenanceActions([string]$Launcher) {
+# Use the installed Microsoft PowerShell executable directly. Smart App
+# Control blocks the former locally compiled, unsigned GUI launcher.
+function New-DesktopMaintenanceActions {
     @{
-        General = New-ScheduledTaskAction -Execute $Launcher -Argument "`"$pwsh`" `"$script`" `"$path`""
-        Credential = New-ScheduledTaskAction -Execute $Launcher -Argument "`"$pwsh`" `"$credentialScript`""
+        General = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$script`" -Configuration `"$path`""
+        Credential = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$credentialScript`""
     }
 }
 
@@ -69,6 +46,7 @@ if ($UpdateLaunchOnly) {
         "-NoProfile -NonInteractive -File `"$script`" -Configuration `"$path`"",
         "-NoProfile -NonInteractive -File `"$credentialScript`""
     )
+    $hidden = @($expected | ForEach-Object { $_.Replace('-NonInteractive -File', '-NonInteractive -WindowStyle Hidden -File') })
     $wrapped = @(
         "`"$pwsh`" `"$script`" `"$path`"",
         "`"$pwsh`" `"$credentialScript`""
@@ -76,13 +54,12 @@ if ($UpdateLaunchOnly) {
     for ($i = 0; $i -lt $existing.Count; $i++) {
         $current = @($existing[$i].Actions)
         if ($current.Count -ne 1) { throw "Unexpected actions for $($existing[$i].TaskName)." }
-        $direct = [IO.Path]::GetFileName($current[0].Execute) -ieq 'pwsh.exe' -and $current[0].Arguments -ceq $expected[$i]
+        $direct = [IO.Path]::GetFileName($current[0].Execute) -ieq 'pwsh.exe' -and ($current[0].Arguments -ceq $expected[$i] -or $current[0].Arguments -ceq $hidden[$i])
         $alreadyWrapped = $current[0].Execute -like (Join-Path $dir 'DesktopMaintenanceLauncher-*.exe') -and $current[0].Arguments -ceq $wrapped[$i]
         if (-not ($direct -or $alreadyWrapped)) { throw "Unexpected existing action for $($existing[$i].TaskName); review before migration." }
         if ($existing[$i].State -eq 'Running') { throw "Maintenance is running: $($existing[$i].TaskName). Retry after completion." }
     }
-    $launcher = New-DesktopMaintenanceLauncher
-    $actions = New-DesktopMaintenanceActions $launcher
+    $actions = New-DesktopMaintenanceActions
     # Only replace actions; retain the existing principal, triggers, settings
     # and protected maintenance configuration.
     Set-ScheduledTask -TaskPath '\' -TaskName $task -Action $actions.General | Out-Null
@@ -108,8 +85,7 @@ if ($ObjectRepositoryDirectory -or $ObjectPasswordFile -or $AcceptObjectDowntime
 }
 $path = Join-Path $dir 'maintenance.json'
 $config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $path -Encoding utf8
-$launcher = New-DesktopMaintenanceLauncher
-$actions = New-DesktopMaintenanceActions $launcher
+$actions = New-DesktopMaintenanceActions
 $action = $actions.General
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
@@ -120,4 +96,4 @@ $credentialAction = $actions.Credential
 $credentialTrigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10) -RepetitionDuration (New-TimeSpan -Days 3650)
 $credentialSettings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
 Register-ScheduledTask -TaskName $credentialTask -Action $credentialAction -Trigger $credentialTrigger -Principal $principal -Settings $credentialSettings -Force | Out-Null
-Write-Host 'Local windowless maintenance registered. Runs as the logged-on operator without elevating privileges; Docker must be available.'
+Write-Host 'Local hidden-window maintenance registered. Runs as the logged-on operator without elevating privileges; Docker must be available.'
