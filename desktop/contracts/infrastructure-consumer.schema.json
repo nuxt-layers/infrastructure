@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Infrastructure consumer discovery manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "classification",
+    "environment",
+    "authority",
+    "architecture",
+    "milestone",
+    "acceptanceRegister",
+    "scope",
+    "resources",
+    "stateRoot",
+    "superseded",
+    "operations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "classification": {
+      "const": "infrastructure"
+    },
+    "environment": {
+      "const": "docker-desktop-development"
+    },
+    "authority": {
+      "const": "CONTRACT.md"
+    },
+    "architecture": {
+      "type": "string",
+      "format": "uri"
+    },
+    "milestone": {
+      "const": "development-readiness"
+    },
+    "acceptanceRegister": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scope": {
+      "type": "object",
+      "required": [
+        "host",
+        "engineContext",
+        "networkPolicy",
+        "production",
+        "ownerProvisioning",
+        "secretPolicy",
+        "composition"
+      ],
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "engineContext": {
+          "const": "desktop-linux"
+        },
+        "networkPolicy": {
+          "type": "string"
+        },
+        "production": {
+          "const": false
+        },
+        "ownerProvisioning": {
+          "type": "string"
+        },
+        "secretPolicy": {
+          "type": "string"
+        },
+        "composition": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "resources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "provider",
+          "kind",
+          "requirements",
+          "acceptance"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]+$"
+          },
+          "provider": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "database",
+              "workflow",
+              "object-storage",
+              "synthetic-mail",
+              "host-control",
+              "on-demand"
+            ]
+          },
+          "host": {
+            "type": "object"
+          },
+          "container": {
+            "type": "object",
+            "required": [
+              "hostname",
+              "port",
+              "network"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "hostname": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "network": {
+                "const": "nuxt-layers-development_application"
+              }
+            }
+          },
+          "provision": {
+            "type": "object",
+            "required": [
+              "script",
+              "parameters"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "script": {
+                "type": "string"
+              },
+              "parameters": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "uniqueItems": true
+              },
+              "optionalParameters": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "uniqueItems": true
+              },
+              "ownerPattern": {
+                "type": "string"
+              }
+            }
+          },
+          "connection": {
+            "type": "object",
+            "required": [
+              "schema",
+              "relativeDirectory",
+              "files"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "schema": {
+                "type": "string"
+              },
+              "relativeDirectory": {
+                "type": "string"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "uniqueItems": true
+              }
+            }
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1
+          },
+          "acceptance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        }
+      }
+    },
+    "stateRoot": {
+      "type": "object",
+      "required": [
+        "environmentVariable",
+        "relativePath"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "environmentVariable": {
+          "const": "LOCALAPPDATA"
+        },
+        "relativePath": {
+          "const": "NuxtLayers"
+        }
+      }
+    },
+    "superseded": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "operations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "required": [
+        "provision",
+        "status",
+        "maintenanceEvidence",
+        "maintenanceVerifier",
+        "autonomousVerifier",
+        "readinessVerifier",
+        "fullInstallationVerifier"
+      ]
+    }
+  }
+}

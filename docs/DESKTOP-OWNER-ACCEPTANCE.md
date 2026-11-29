@@ -17,3 +17,7 @@ Commands:
     .\scripts\get-desktop-status.ps1
 
 The full-stack verifier cannot establish complete acceptance until live scheduled execution, independent restoration, due certificate hot reload, Coolify deployed-resource restart persistence and consumer-level evidence are supplied. Use get-desktop-status, verify-development and verify-desktop-support for development checks. No tests or builds have been run by the assistant.
+
+## Acceptance milestones
+
+[Development readiness](DESKTOP-DEVELOPMENT-READINESS.md) is the earlier, independent milestone. The [deferred acceptance register](../desktop/contracts/deferred-acceptance.json) assigns later gates to artefact integration or application composition. Do not require unneeded permanent consumer identities, backup profiles or a reference deployment merely to close development readiness; the full installation requirements above remain applicable at their own milestone.
