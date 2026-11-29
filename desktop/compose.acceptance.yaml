@@ -1,0 +1,26 @@
+# On-demand synthetic API and transport-fault fixtures. Never production.
+services:
+  wiremock:
+    image: ${WIREMOCK_IMAGE:?Reviewed digest required}
+    profiles: [acceptance]
+    ports: ["127.0.0.1:18080:8080"]
+    volumes:
+      - ./acceptance/mappings:/home/wiremock/mappings:ro
+    networks: [fixture]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    logging: &bounded
+      driver: json-file
+      options: {max-size: "10m", max-file: "2"}
+  toxiproxy:
+    image: ${TOXIPROXY_IMAGE:?Reviewed digest required}
+    profiles: [acceptance]
+    ports: ["127.0.0.1:18474:8474", "127.0.0.1:18081:8081"]
+    networks: [fixture]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    logging: *bounded
+networks:
+  fixture: {}
