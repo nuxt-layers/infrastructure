@@ -1,24 +1,47 @@
 services:
   coolify:
-    image: ${COOLIFY_IMAGE:?Reviewed Coolify v4.7.9 digest required}
+    build:
+      context: ./coolify
+      args:
+        COOLIFY_BASE: ${COOLIFY_IMAGE:?Reviewed Coolify v4.7.9 digest required}
+    image: nuxt-layers/desktop-coolify:local
+    pull_policy: build
     container_name: coolify
     restart: unless-stopped
     working_dir: /var/www/html
     env_file: ["${DESKTOP_CONFIG_DIR:?Required}/coolify.env"]
     environment:
       APP_ENV: production
+      NUXT_LAYERS_DESKTOP_SHARED_DAEMON: '1'
+      DEV_COOLIFY_DATA_VOLUME: nuxt-layers-management_daemon_data
+      DEV_COOLIFY_BACKUPS_VOLUME: nuxt-layers-management_daemon_backups
       DB_HOST: postgres
       REDIS_HOST: redis
       PUSHER_BACKEND_PORT: "6001"
     ports: ["127.0.0.1:8000:8080", "127.0.0.1:6001:6001", "127.0.0.1:6002:6002"]
     volumes:
       - "${DESKTOP_CONFIG_DIR}/coolify.env:/var/www/html/.env:ro"
-      - /data/coolify/ssh:/var/www/html/storage/app/ssh
-      - /data/coolify/applications:/var/www/html/storage/app/applications
-      - /data/coolify/databases:/var/www/html/storage/app/databases
-      - /data/coolify/services:/var/www/html/storage/app/services
-      - /data/coolify/backups:/var/www/html/storage/app/backups
-      - /data/coolify/images:/var/www/html/storage/app/images
+      - type: volume
+        source: daemon_data
+        target: /var/www/html/storage/app/ssh
+        volume: {nocopy: true, subpath: ssh}
+      - type: volume
+        source: daemon_data
+        target: /var/www/html/storage/app/applications
+        volume: {nocopy: true, subpath: applications}
+      - type: volume
+        source: daemon_data
+        target: /var/www/html/storage/app/databases
+        volume: {nocopy: true, subpath: databases}
+      - type: volume
+        source: daemon_data
+        target: /var/www/html/storage/app/services
+        volume: {nocopy: true, subpath: services}
+      - daemon_backups:/var/www/html/storage/app/backups
+      - type: volume
+        source: daemon_data
+        target: /var/www/html/storage/app/images
+        volume: {nocopy: true, subpath: images}
     networks:
       control:
         aliases: [coolify-realtime]
@@ -78,7 +101,13 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - "${DESKTOP_CONFIG_DIR}/management.pub:/run/management/authorized_key:ro"
       - host_keys:/host-keys
-      - /data/coolify:/data/coolify
+      - daemon_data:/data/coolify
+      - daemon_data:/var/lib/docker/volumes/nuxt-layers-management_daemon_data/_data
+      - daemon_backups:/data/coolify/backups
+      - daemon_backups:/var/lib/docker/volumes/nuxt-layers-management_daemon_backups/_data
+      - "${DESKTOP_CONFIG_DIR}/../development/object-control:/object-control"
+      - "${DESKTOP_CONFIG_DIR}/../operations:/operations-read:ro"
+      - "${DESKTOP_CONFIG_DIR}/../operations/monitor:/monitor"
     networks: [management]
     logging: *bounded
 networks:
@@ -97,3 +126,9 @@ volumes:
   control_cache: {}
   host_keys: {}
   management_data: {}
+  daemon_data:
+    external: true
+    name: nuxt-layers-management_daemon_data
+  daemon_backups:
+    external: true
+    name: nuxt-layers-management_daemon_backups
