@@ -94,5 +94,5 @@ Write-Host 'Persistent Desktop services and Docker-owned credential/file mainten
 $registrationPath=Join-Path $base 'management/registration.json'
 if (-not (Test-Path $registrationPath) -or -not (Get-Content -LiteralPath $registrationPath -Raw | ConvertFrom-Json).probeVerifiedAt) { Write-Warning 'Complete Coolify onboarding, management registration and deployment probe.' }
 if (-not $maintenance.FileSourceDirectory) { Write-Warning 'File backup scheduling is not configured: supply a protected independent repository and consistent export.' }
-Write-Warning 'Database backup, consistent object snapshots, restart-intent recovery and ingress renewal require explicit operator execution in this development baseline; automated lifecycle migration is incomplete.'
+Write-Warning 'Consistent object snapshots, restart-intent recovery and ingress renewal require explicit operator execution in this development baseline; automated lifecycle migration is incomplete.'
 Write-Host 'Owner protocol, deployment, cross-scope and independent recovery acceptance remain required.'
