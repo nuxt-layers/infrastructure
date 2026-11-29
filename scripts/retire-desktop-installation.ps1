@@ -131,6 +131,7 @@ if test -e "$marker" || test -L "$marker"; then
         exit 1
     fi
 else
+    ls -A /target >/dev/null
     for entry in /target/* /target/.[!.]* /target/..?*; do
         if test ! -e "$entry" && test ! -L "$entry"; then continue; fi
         case "$entry" in
@@ -139,7 +140,8 @@ else
                     echo "Refusing Coolify daemon state: unexpected entry type: $entry" >&2
                     exit 1
                 fi
-                if test -n "$(ls -A "$entry")"; then
+                contents=$(ls -A "$entry")
+                if test -n "$contents"; then
                     echo "Refusing Coolify daemon state: unmarked non-empty directory: $entry" >&2
                     exit 1
                 fi
@@ -168,7 +170,7 @@ foreach ($id in $containers) { docker rm -f $id | Out-Null }
 foreach ($volume in $volumes) { docker volume rm $volume | Out-Null }
 foreach ($network in $networks) { docker network rm $network | Out-Null }
 # Only the verified daemon directory is mounted. Never mount the daemon root.
-$purge=$probe+"`n"+'find /target -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; test -z "$(ls -A /target)"'
+$purge=$probe+"`n"+'find /target -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; remaining=$(ls -A /target); test -z "$remaining"'
 docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --user 0:0 --mount 'type=bind,src=/data/coolify,dst=/target' --entrypoint sh $image -ec $purge
 foreach ($p in $paths) { Remove-Item -LiteralPath $p.FullName -Recurse -Force }
 Write-Host 'Disposable Desktop installation retired. Do not run the legacy start-desktop-stack command until replacement maintenance is available.'
