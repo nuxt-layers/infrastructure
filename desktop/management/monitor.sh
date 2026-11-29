@@ -58,12 +58,14 @@ cycle() {
     jq -nc --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson containers "$rows" --arg token "$token" --arg ingress "$ingress" --arg object "$object" --arg app "$app" --arg temporal "$temporal" --arg files "$files" --arg management "$management" '
       {observedAt:$at,containers:$containers,maintenance:{temporalTokens:$token,ingress:$ingress,objectBackup:$object,applicationBackup:$app,temporalBackup:$temporal,fileBackup:$files,managementStorage:$management}} |
       .outcome = (if any(.containers[]; .state=="missing" or .state=="unavailable" or .state=="degraded" or .state=="unknown") or
-      any(.maintenance[]; .=="stale" or .=="failed" or .=="degraded" or .=="unknown" or .=="restart-recovery-required" or .=="configuration-invalid" or .=="invalid-success-marker" or .=="clock-invalid")
+      any(.maintenance[]; .=="stale" or .=="failed" or .=="degraded" or .=="unknown" or .=="restart-recovery-required" or .=="configuration-invalid" or .=="invalid-success-marker" or .=="clock-invalid" or .=="writer-busy-or-interrupted")
       then "degraded" else "observed-not-full-readiness" end)' >"$state.next" && mv -f "$state.next" "$state"
 }
+if [ "${1:-}" != --source-only ]; then
 while :; do
     if ! cycle; then
         jq -nc --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{observedAt:$at,outcome:"degraded",containers:[],maintenance:{state:"unknown"}}' >"$state.next" && mv -f "$state.next" "$state"
     fi
     sleep 60
 done
+fi
