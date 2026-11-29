@@ -7,7 +7,7 @@
   "COREDNS_IMAGE": "coredns/coredns:1.13.1",
   "JAVA_IMAGE": "eclipse-temurin:21.0.13.1_2-jdk-noble",
   "RESTIC_IMAGE": "restic/restic:0.18.1",
-  "TEMPORAL_ADMIN_IMAGE": "temporalio/admin-tools:1.27.2",
+  "TEMPORAL_ADMIN_IMAGE": "temporalio/admin-tools:1.27.2-tctl-1.18.2-cli-1.3.0",
   "AWS_CLI_IMAGE": "amazon/aws-cli:2.40.0",
   "JENA_SHA512": "828ac4bc3b377eacbadd888de5558039688a28eb5357fc741c2eb833582447f53455f75857bd1c832114c9d58beb671d581bad84ea5f0f31d3aff74fe805f0ce"
 }
