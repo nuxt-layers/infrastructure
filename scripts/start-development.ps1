@@ -1,8 +1,10 @@
 #Requires -Version 7
+#Requires -RunAsAdministrator
 [CmdletBinding()]
 param([switch]$AcceptLocalResidualRisk)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+& (Join-Path $PSScriptRoot 'setup-local-windows.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = 'nuxt-layers-development'
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
@@ -14,6 +16,8 @@ foreach ($name in @('DOCKER_HOST','DOCKER_CONTEXT','COMPOSE_FILE','COMPOSE_PROFI
 }
 function Invoke-Docker { & docker @args }
 function New-Secret { [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() }
+$existingVolumes = @(docker volume ls --filter "label=com.docker.compose.project=$project" --format '{{.Name}}')
+if (-not (Test-Path $dir) -and $existingVolumes.Count) { throw 'Existing project volumes without credentials; recover configuration first.' }
 if (-not (Test-Path $dir)) {
     $null = New-Item -ItemType Directory -Path $dir
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -23,7 +27,7 @@ if (-not (Test-Path $dir)) {
     Copy-Item (Join-Path $root 'temporal/hardened/provision.sql') (Join-Path $dir 'provision.sql')
     Copy-Item (Join-Path $root 'temporal/dynamicconfig/development-sql.yaml') (Join-Path $dir 'dynamicconfig/development-sql.yaml')
     @{identities=@(@{name='local_operator';credentials=@(@{accessKey=(New-Secret);secretKey=(New-Secret)});actions=@('Admin','Read','Write','List','Tagging')})} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $dir 's3.json') -Encoding utf8
-    @("LOCAL_CONFIG_DIR=$($dir.Replace('\','/'))",'SEAWEFS_IMAGE=chrislusf/seaweedfs:latest@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9','MAILPIT_IMAGE=axllent/mailpit:latest@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e',"H1_MIGRATION=$(New-Secret)","H1_EXECUTION=$(New-Secret)","H1_VISIBILITY=$(New-Secret)") | Set-Content -LiteralPath (Join-Path $dir 'development.env') -Encoding utf8
+    @("LOCAL_CONFIG_DIR='$($dir.Replace('\','/'))'",'SEAWEFS_IMAGE=chrislusf/seaweedfs:latest@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9','MAILPIT_IMAGE=axllent/mailpit:latest@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e',"H1_MIGRATION=$(New-Secret)","H1_EXECUTION=$(New-Secret)","H1_VISIBILITY=$(New-Secret)") | Set-Content -LiteralPath (Join-Path $dir 'development.env') -Encoding utf8
 }
 foreach ($name in @('app-password','temporal-password','provision.sql','s3.json','development.env','dynamicconfig/development-sql.yaml','state')) {
     if (-not (Test-Path -LiteralPath (Join-Path $dir $name))) { throw 'Incomplete protected configuration; reconcile without regenerating credentials.' }
@@ -46,10 +50,13 @@ foreach ($name in $expected.Keys) {
 }
 Remove-Variable rendered
 # Do not silently replace existing image or data; explicit rebuild is separate.
-& docker image inspect nuxt-layers/postgres-extended:pg18-dev 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) { Invoke-Docker build -t nuxt-layers/postgres-extended:pg18-dev (Join-Path $root 'postgres') }
+$imageIds = @(docker image ls --filter 'reference=nuxt-layers/postgres-extended:pg18-dev' --format '{{.ID}}')
+if (-not $imageIds.Count) { Invoke-Docker build -t nuxt-layers/postgres-extended:pg18-dev (Join-Path $root 'postgres') }
+& (Join-Path $PSScriptRoot 'verify-development.ps1') -PolicyOnly
+if ((Test-Path (Join-Path $dir 'state/temporal-ready')) -and 'nuxt-layers-development_temporal_data' -notin $existingVolumes) { throw 'Temporal marker exists without its data volume; reconcile before startup.' }
 Invoke-Docker @compose up -d --wait postgres-app postgres-temporal
 Invoke-Docker @compose up -d temporal seaweedfs mailpit
 & (Join-Path $PSScriptRoot 'initialise-development-temporal.ps1') -ConfigDirectory $dir
+& (Join-Path $PSScriptRoot 'verify-development.ps1')
 Invoke-Docker @compose ps
 Write-Host 'Development containers started. Verify frontend and consumer readiness; no production acceptance claimed.'
