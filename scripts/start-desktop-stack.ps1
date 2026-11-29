@@ -40,6 +40,7 @@ if ($runtime.javaImage -ne $lock.JAVA_IMAGE -or $runtime.jenaSha512 -ne $lock.JE
 docker image inspect $runtime.imageId --format '{{.Id}}' | Out-Null
 if ($CoolifyApiToken) {
     & (Join-Path $PSScriptRoot 'register-desktop-coolify-host.ps1') -ApiToken $CoolifyApiToken -ExpectedHostFingerprint $ExpectedManagementFingerprint -AcceptManagementAuthority
+    & (Join-Path $PSScriptRoot 'deploy-desktop-coolify-probe.ps1') -ApiToken $CoolifyApiToken -AcceptManagementAuthority
 }
 $maintenance = @{ImageLock=$lockPath;EnableDatabaseBackup=$true}
 if ($FileSourceDirectory) {
