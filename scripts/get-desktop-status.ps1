@@ -11,7 +11,7 @@ if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-secu
 $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 if (Test-Path (Join-Path $base 'operations/maintenance.json')) {
     $config=Get-Content -LiteralPath (Join-Path $base 'operations/maintenance.json') -Raw | ConvertFrom-Json
-    $expected['nuxt-layers-maintenance']=@('temporal-token-renewal')
+    $expected['nuxt-layers-maintenance']=@('temporal-token-renewal','ingress-renewal')
     if ($config.fileBackup) { $expected['nuxt-layers-maintenance'] += 'file-backup' }
 }
 $result = foreach ($project in $expected.Keys) {

@@ -45,7 +45,7 @@ services:
     image: nginx:stable-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94
     restart: unless-stopped
     volumes:
-      - /data/coolify/nuxt-layers-probe:/usr/share/nginx/html:ro
+      - /var/lib/docker/volumes/nuxt-layers-management_daemon_data/_data/nuxt-layers-probe:/usr/share/nginx/html:ro
     ports:
       - "127.0.0.1:18082:80"
     healthcheck:
@@ -81,7 +81,7 @@ services:
     $inspect = @(docker inspect $ids[0] | Out-String | ConvertFrom-Json)[0]
     $binding = @($inspect.HostConfig.PortBindings.'80/tcp')
     $mount = @($inspect.Mounts | Where-Object Destination -eq '/usr/share/nginx/html')
-    if ($binding.Count -ne 1 -or $binding[0].HostIp -ne '127.0.0.1' -or $binding[0].HostPort -ne '18082' -or $mount.Count -ne 1 -or $mount[0].RW -or $mount[0].Source -ne '/data/coolify/nuxt-layers-probe' -or $inspect.HostConfig.Privileged -or $inspect.HostConfig.NetworkMode -eq 'host') { throw 'Applied probe configuration differs from approved local policy.' }
+    if ($binding.Count -ne 1 -or $binding[0].HostIp -ne '127.0.0.1' -or $binding[0].HostPort -ne '18082' -or $mount.Count -ne 1 -or $mount[0].RW -or $mount[0].Source -ne '/var/lib/docker/volumes/nuxt-layers-management_daemon_data/_data/nuxt-layers-probe' -or $inspect.HostConfig.Privileged -or $inspect.HostConfig.NetworkMode -eq 'host') { throw 'Applied probe configuration differs from approved local policy.' }
     $state.probeVerifiedAt=[datetime]::UtcNow.ToString('o');Save
     Write-Host 'Coolify deployed the synthetic loopback resource and the shared daemon path was read by the deployed container.'
 } finally { $guard.Dispose() }

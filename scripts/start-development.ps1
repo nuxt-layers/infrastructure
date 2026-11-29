@@ -87,7 +87,12 @@ if (-not $imageIds.Count) { Invoke-Docker build -t nuxt-layers/postgres-extended
 if ((Test-Path (Join-Path $dir 'state/temporal-ready')) -and 'nuxt-layers-development_temporal_data' -notin $existingVolumes) { throw 'Temporal marker exists without its data volume; reconcile before startup.' }
 Invoke-Docker @compose up -d --wait postgres-app postgres-temporal
 if ($secureTemporal) { Invoke-Docker @compose up -d --wait jwks }
-Invoke-Docker @compose up -d temporal seaweedfs mailpit
+. (Join-Path $PSScriptRoot 'desktop-object-guard.ps1')
+$shared=Enter-DesktopObjectGuard $dir
+try {
+    if (Test-Path -LiteralPath (Join-Path $dir 'object-backup-restart-pending.json')) { throw 'Reconcile previous manual object restart intent first.' }
+    Invoke-Docker @compose up -d temporal seaweedfs mailpit
+} finally { Exit-DesktopObjectGuard $shared }
 & (Join-Path $PSScriptRoot 'initialise-development-temporal.ps1') -ConfigDirectory $dir -Authenticated:$secureTemporal
 if ($secureTemporal) { & (Join-Path $PSScriptRoot 'invoke-desktop-temporal-admin.ps1') -Namespace default -Operation Ensure }
 & (Join-Path $PSScriptRoot 'verify-development.ps1')

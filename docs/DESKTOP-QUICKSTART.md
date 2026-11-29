@@ -43,7 +43,7 @@ The registration script requests validation without installation or automatic pr
 
     .\scripts\deploy-desktop-coolify-probe.ps1 -ApiToken (Read-Host -AsSecureString) -AcceptManagementAuthority
 
-The management data path must be visible to the Desktop daemon and survive restart. Existing non-empty legacy management volumes require explicit reconciliation; the bootstrap never deletes or silently replaces them.
+The Desktop-only Coolify derivative opts the exact management-host server into the pinned upstream v4.7.9 named-volume translation helper, retaining production application mode. Management data and backups use distinct named volumes; the daemon-visible paths are independently checked before provisioning. Existing legacy daemon-path files are copied only with explicit migration approval, valid ownership evidence and no registered deployment; the original files, management database, Redis and SSH identity are retained. A missing legacy marker, unexpected storage or unsupported daemon bind path blocks migration rather than fabricating data.
 
 Prepare an independently held restic repository and an owner-approved consistent export. Use invoke-desktop-file-backup.ps1 -Operation Initialise once, then rerun start-desktop-stack.ps1 with -FileSourceDirectory, -FileRepositoryDirectory and -FilePasswordFile to schedule file backups. For consistent object-provider protection, configure -ObjectRepositoryDirectory, -ObjectPasswordFile and -AcceptObjectDowntime; see [object recovery](DESKTOP-OBJECT-RECOVERY.md). The cold snapshot stops SeaweedFS in the approved window. No live-volume dump or automatic promotion.
 
@@ -65,7 +65,18 @@ Use the authority rotation option only with separate explicit trust-change appro
 
     .\scripts\invoke-desktop-maintenance.ps1 -Configuration (Join-Path $env:LOCALAPPDATA 'NuxtLayers/operations/maintenance.json')
 
-**Development baseline, not full operational acceptance:** ingress renewal, cold SeaweedFS backup and interrupted object restart recovery are explicit operator actions. Add `-RunObjectBackup` only with configured approved downtime and repository. The previous Coolify daemon bind directory was observed without its ownership marker after a Windows restart; durable Coolify daemon-path reconciliation remains an unresolved gate. Do not depend on this installation for irreplaceable data or production. No full-stack acceptance is claimed. The full-stack verifier refuses success until outstanding lifecycle gates are implemented and accepted. Optional independent database restoration drill: add -RestoreDrill. Optional restic integrity checks: add -CheckFileRepository and -CheckObjectRepository.
+**Autonomous operations upgrade of an existing installation:** use elevated PowerShell 7 with Docker Desktop running:
+
+    .\scripts\start-desktop-autonomous-operations.ps1 -AcceptManagementAuthority -AcceptManagementStorageMigration
+    .\scripts\verify-desktop-autonomous-operations.ps1 -Verbose
+
+This rebuilds only the management-host and pinned Coolify derivative, migrates the known legacy storage without deleting it, and starts the network-disabled ingress leaf renewal worker. The existing application/Temporal PostgreSQL, Temporal, SeaweedFS, Mailpit, proxy, DNS and token worker remain in place. If migration refuses a missing legacy ownership marker or an existing deployment, stop and reconcile the original files before continuing; do not retire the installation. No new Docker socket consumer or Windows scheduled task is created.
+
+The ingress worker renews due leaves every 15 minutes without replacing the CA or route revision, using a shared exclusive writer guard. It reconciles its own interrupted guard after restart, but host/unowned guards require operator reconciliation. A desired-file update is not proof Traefik has loaded it. The existing management host runs the optional object snapshot controller and redacted operational monitor once per minute. The object controller requires an independently held initialized restic repository, separately held password and approved local-time outage; it reconciles its durable exact-provider restart intent before scheduling another snapshot. It refuses foreign volumes or an unclean stop. Without a profile, it reports not-configured and does not interrupt SeaweedFS. See [object recovery](DESKTOP-OBJECT-RECOVERY.md).
+
+Read protected operational evidence in %LOCALAPPDATA%\NuxtLayers\operations\monitor\status.json. The monitor does not expose a public API or certify protocol readiness. The focused verifier adds isolated due leaf renewal, simulated object restart-intent refusal/recovery and monitoring freshness tests, plus actual daemon path and scoped Coolify helper checks. It does not repeat the earlier successful token/database/restic fixtures. Real scheduled object snapshot, independent restoration, live due-leaf hot reload and registered deployment restart persistence are separate acceptance gates.
+
+Do not depend on this installation for irreplaceable data or production before full operational acceptance. Optional independent database restoration drill: add -RestoreDrill to the full-stack verifier. Optional restic integrity checks: add -CheckFileRepository and -CheckObjectRepository.
 
 ## Maintenance acceptance
 
@@ -80,7 +91,7 @@ The accelerated fixtures exercise repeated worker starts, scoped token signature
     .\scripts\verify-desktop-maintenance.ps1 -ObservationsOnly
     .\scripts\verify-desktop-maintenance.ps1 -Verbose
 
-The first command skips fixtures; the second enables isolated synthetic fixture diagnostics. PASS means the specified check produced evidence, FAIL causes a terminating error, and UNKNOWN is an unverified or unavailable gate. Add -RequireComplete to reject UNKNOWN as well. No successful fixture run establishes full operational acceptance; automatic ingress renewal and object backup/recovery, Coolify deployment persistence, certificate rotation and operational monitoring remain separate gates. Re-run observation-only checks after the normal ten-minute token and fifteen-minute database polling intervals to compare the live timestamps. Do not run global Docker pruning.
+The first command skips fixtures; the second enables isolated synthetic fixture diagnostics. PASS means the specified check produced evidence, FAIL causes a terminating error, and UNKNOWN is an unverified or unavailable gate. Add -RequireComplete to reject UNKNOWN as well. No successful fixture run establishes full operational acceptance; live due ingress hot reload, real scheduled object backup/recovery, Coolify deployment persistence, certificate rotation and operational monitoring acceptance remain separate gates. Use the targeted autonomous operations verifier for the new implementation. Re-run observation-only checks after the normal ten-minute token and fifteen-minute database polling intervals to compare the live timestamps. Do not run global Docker pruning.
 
 ## Local consumers
 

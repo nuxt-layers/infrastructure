@@ -96,6 +96,10 @@ $containers=@($containers | Sort-Object -Unique)
 $volumes=@(foreach ($project in $projects) {
     docker volume ls --filter "label=com.docker.compose.project=$project" --format '{{.Name}}'
 })
+$persistentManagement='nuxt-layers-management_daemon_data' -in $volumes -or 'nuxt-layers-management_daemon_backups' -in $volumes
+if (Test-Path -LiteralPath (Join-Path $base 'development/object-control/profile.json')) { throw 'Autonomous object schedule configured. Explicitly suspend and reconcile its controller and independent recovery profile before retiring.' }
+if (Test-Path -LiteralPath (Join-Path $base 'development/object-control/write.guard')) { throw 'Object writer is active or interrupted; reconcile before retirement.' }
+$volumePaths=@(foreach ($v in $volumes) { docker volume inspect --format '{{.Mountpoint}}' $v })
 $networks=@(foreach ($project in $projects) {
     docker network ls --no-trunc --filter "label=com.docker.compose.project=$project" --format '{{.ID}}'
 })
@@ -106,7 +110,8 @@ foreach ($id in @(docker ps -aq --no-trunc)) {
     $c=@(docker inspect $id | Out-String | ConvertFrom-Json)[0]
     foreach ($mount in $c.Mounts) {
         $source=[string]$mount.Source
-        if (($mount.Type -eq 'volume' -and $mount.Name -in $volumes) -or
+        $sharedVolumePath=@($volumePaths | Where-Object { $source -and ($_ -eq $source -or $source.StartsWith($_.TrimEnd('/')+'/') -or $_.StartsWith($source.TrimEnd('/')+'/')) }).Count
+        if (($mount.Type -eq 'bind' -and $sharedVolumePath) -or ($mount.Type -eq 'volume' -and $mount.Name -in $volumes) -or
             ($mount.Type -eq 'bind' -and ($source -eq '/data/coolify' -or $source.StartsWith('/data/coolify/') -or
                 ($source -and '/data/coolify'.StartsWith($source.TrimEnd('/')+'/'))))) {
             throw 'A non-target container uses the Desktop installation storage. Reconcile it explicitly first.'
@@ -156,8 +161,10 @@ else
 fi
 '@
 $probe=$probe.Replace("`r`n","`n").Replace("`r","`n")
-docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --user 0:0 --mount 'type=bind,src=/data/coolify,dst=/target,readonly' --entrypoint sh $image -ec $probe
-Write-Host "Planned removal: $($tasks.Count) legacy tasks, $($containers.Count) containers, $($volumes.Count) project volumes, $($networks.Count) project networks, $($paths.Count) protected local state directories, and the verified Desktop Coolify daemon directory contents."
+if (-not $persistentManagement) {
+    docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --user 0:0 --mount 'type=bind,src=/data/coolify,dst=/target,readonly' --entrypoint sh $image -ec $probe
+} else { Write-Host 'Named management volumes selected; preserved legacy daemon-path copy excluded.' }
+Write-Host "Planned removal: $($tasks.Count) legacy tasks, $($containers.Count) containers, $($volumes.Count) project volumes, $($networks.Count) project networks, $($paths.Count) protected local state directories, plus legacy Coolify daemon directory contents only for the legacy layout."
 Write-Host 'Independent backup directories, dependency cache, images, other projects, native Debian and Windows security settings are excluded.'
 if (-not $PSCmdlet.ShouldProcess('Disposable Nuxt Layers Docker Desktop installation','Permanently remove project resources, generated credentials and verified Coolify data')) { return }
 # Do not allow task execution during destruction.
@@ -171,6 +178,6 @@ foreach ($volume in $volumes) { docker volume rm $volume | Out-Null }
 foreach ($network in $networks) { docker network rm $network | Out-Null }
 # Only the verified daemon directory is mounted. Never mount the daemon root.
 $purge=$probe+"`n"+'find /target -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; remaining=$(ls -A /target); test -z "$remaining"'
-docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --user 0:0 --mount 'type=bind,src=/data/coolify,dst=/target' --entrypoint sh $image -ec $purge
+if (-not $persistentManagement) { docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --user 0:0 --mount 'type=bind,src=/data/coolify,dst=/target' --entrypoint sh $image -ec $purge }
 foreach ($p in $paths) { Remove-Item -LiteralPath $p.FullName -Recurse -Force }
-Write-Host 'Disposable Desktop installation retired. Do not run the legacy start-desktop-stack command until replacement maintenance is available.'
+Write-Host 'Disposable Desktop installation retired. Independent backups and any preserved migration source remain excluded.'

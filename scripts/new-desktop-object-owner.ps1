@@ -10,8 +10,11 @@ $lock = Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
 if ($lock.AWS_CLI_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed AWS CLI image digest required.' }
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$guard = [IO.File]::Open((Join-Path $dir 's3-provision.lock'),'OpenOrCreate','ReadWrite','None')
+. (Join-Path $PSScriptRoot 'desktop-object-guard.ps1')
+$shared=Enter-DesktopObjectGuard $dir
 try {
+    $guard = [IO.File]::Open((Join-Path $dir 's3-provision.lock'),'OpenOrCreate','ReadWrite','None')
+    try {
     $path = Join-Path $dir 's3.json'
     $config = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
     $bucket = "nl-$Owner"
@@ -56,4 +59,5 @@ try {
     if (-not $ready) { throw 'Scoped bucket access not verified; retain partial state.' }
     Set-Content -LiteralPath (Join-Path $target 'access-observed') -Value ([datetime]::UtcNow.ToString('o'))
     Write-Host "Scoped bucket created: $bucket. Cross-bucket denial and Storage adapter acceptance are required before runtime use."
-} finally { $guard.Dispose() }
+    } finally { $guard.Dispose() }
+} finally { Exit-DesktopObjectGuard $shared }
