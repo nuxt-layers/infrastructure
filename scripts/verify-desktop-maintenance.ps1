@@ -42,6 +42,9 @@ function Fixture([string]$Name,[string]$Expected,[scriptblock]$Action) {
     if ($ObservationsOnly) { Result $Name UNKNOWN 'Fixture execution not requested.';return }
     $output=''
     try {
+        # Capture native exit status and synthetic diagnostics rather than
+        # terminating before the isolated container output is collected.
+        $PSNativeCommandUseErrorActionPreference=$false
         # Consume all output; do not publish secrets, container configuration
         # or uncontrolled command diagnostics in the acceptance report.
         $output=(& $Action 2>&1 | Out-String)
@@ -67,8 +70,8 @@ try {
     $status=Get-Content -LiteralPath (Join-Path $operations 'temporal-maintenance/status.json') -Raw | ConvertFrom-Json
     if (-not (Fresh $status 30) -or $status.state -ne 'observed' -or $status.failed -ne 0) { throw 'Token worker stale or degraded.' }
     Result 'Live token worker heartbeat and confinement' PASS 'Fresh successful observation; network disabled; no Docker socket.'
-    if ($status.refreshed -gt 0) { Result 'Live consumer renewal' PASS "Worker reported $($status.refreshed) refreshed credential(s); server authorisation still separate." }
-    else { Result 'Live consumer renewal' UNKNOWN 'No consumer renewal observed (refreshed=0).' }
+    if ($status.refreshed -gt 0) { Result 'Live consumer renewal report' PASS "Worker reported $($status.refreshed) refreshed credential(s); server authorisation still separate." }
+    else { Result 'Live consumer renewal report' UNKNOWN 'No consumer renewal observed (refreshed=0).' }
 } catch { Result 'Live token worker heartbeat and confinement' FAIL 'Worker missing, stale, degraded or confinement mismatch.' }
 try {
     $certs=@((& (Join-Path $PSScriptRoot 'get-desktop-credential-health.ps1')) | ConvertFrom-Json)
@@ -131,6 +134,7 @@ try {
         docker run --rm --pull missing --name "nl-maintenance-$run-file" --label 'nuxt-layers.scope=maintenance-acceptance' --network none --init --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 128 --tmpfs '/tmp:rw,nosuid,nodev,size=64m' --tmpfs '/source:rw,nosuid,nodev,size=1m' --tmpfs '/backup:rw,nosuid,nodev,size=64m' --tmpfs '/state:rw,nosuid,nodev,size=1m' --tmpfs '/run:rw,nosuid,nodev,size=1m' --mount (Get-FixtureMount 'desktop/maintenance/file-backup-loop.sh' '/fixture/loop.sh') --mount (Get-FixtureMount 'desktop/maintenance/acceptance-file.sh' '/fixture/acceptance.sh') --entrypoint sh $resticImage -ec 'tr -d "\r" </fixture/acceptance.sh >/tmp/acceptance.sh; exec timeout 300 sh /tmp/acceptance.sh'
     }
 } catch { Result 'Isolated restic scheduled backup and restore' FAIL 'Reviewed dependency or fixture unavailable.' }
+Result 'Continuous live polling cadence' UNKNOWN 'Compare fresh observations across at least one real ten-minute token and fifteen-minute database interval; accelerated fixtures exercise restarted worker cycles.'
 Result 'Live scheduled backup execution and independent recovery' UNKNOWN 'Fixture recovery does not prove a live scheduled backup, independent custody or live logical/PITR recovery.'
 Result 'Temporal server role and namespace enforcement' UNKNOWN 'Offline signature and claims checks do not prove server-side authorisation or live token reload.'
 Result 'Temporal certificate rotation' UNKNOWN 'Requires an approved independent rotation drill.'
