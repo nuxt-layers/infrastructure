@@ -6,6 +6,10 @@ $PSNativeCommandUseErrorActionPreference = $true
 if ((docker context show).Trim() -ne 'desktop-linux') { throw 'Docker Desktop Linux context required.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $compose = @('compose','--project-name','nuxt-layers-development','--env-file',(Join-Path $ConfigDirectory 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml'))
+. (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
+Assert-NoLegacyDesktopProfile $ConfigDirectory
+if (Test-Path (Join-Path $ConfigDirectory 'backrest/enabled')) { $compose += @(Get-DesktopBackupOverlay $ConfigDirectory $root) }
+if ($Authenticated) { $compose += @('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml')) }
 function Sql([string]$Database,[string]$Query) {
     (& docker @compose exec -T postgres-temporal psql -X -At -v ON_ERROR_STOP=1 -U temporal_bootstrap -d $Database -c $Query | Out-String).Trim()
 }

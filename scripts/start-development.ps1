@@ -32,14 +32,22 @@ if (-not (Test-Path $dir)) {
 foreach ($name in @('app-password','temporal-password','provision.sql','s3.json','development.env','dynamicconfig/development-sql.yaml','state')) {
     if (-not (Test-Path -LiteralPath (Join-Path $dir $name))) { throw 'Incomplete protected configuration; reconcile without regenerating credentials.' }
 }
+. (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
+Assert-NoLegacyDesktopProfile $dir
 $compose = @('compose','--project-name',$project,'--env-file',(Join-Path $dir 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml'))
 $backrestEnabled = Test-Path (Join-Path $dir 'backrest/enabled')
+if (-not $backrestEnabled) {
+    foreach ($id in @(docker ps -aq --filter "label=com.docker.compose.project=$project")) {
+        if ((docker inspect --format '{{range .Mounts}}{{if eq .Destination "/backup"}}backup{{end}}{{end}}' $id) -eq 'backup') { throw 'Existing backup mount without enabled profile; reconcile before startup.' }
+    }
+}
 if ($backrestEnabled) {
     foreach ($name in @('app-password','temporal-password','package-version')) {
         if (-not (Test-Path -LiteralPath (Join-Path $dir "backrest/$name") -PathType Leaf)) { throw 'Incomplete database backup configuration.' }
     }
-    $compose += @('-f',(Join-Path $root 'desktop/compose.backup.yaml'))
+    $compose += @(Get-DesktopBackupOverlay $dir $root)
 }
+if (-not $ImageLock -and (Test-Path (Join-Path $dir 'temporal-security')) -and -not (Test-Path (Join-Path $dir 'temporal-security/enabled'))) { throw 'Incomplete Temporal security configuration; reconcile before startup.' }
 if ($ImageLock) { & (Join-Path $PSScriptRoot 'initialise-desktop-temporal-security.ps1') -ImageLock $ImageLock }
 $secureTemporal = Test-Path (Join-Path $dir 'temporal-security/enabled')
 if ($secureTemporal) {
@@ -63,6 +71,10 @@ foreach ($name in $expected.Keys) {
     }
     if ($ports.Count -ne $expected[$name].Count -or ($ports.Count -and (Compare-Object @($ports.target | Sort-Object) @($expected[$name] | Sort-Object)))) { throw "Unexpected ports: $name" }
     if ($backrestEnabled -and $name -in @('postgres-app','postgres-temporal')) {
+        $mount = @($service.volumes | Where-Object target -eq '/backup')
+        $repositories = Get-DesktopBackupRepositories $dir
+        $kind = if ($name -eq 'postgres-app') { 'app' } else { 'temporal' }
+        if ($mount.Count -ne 1 -or $mount[0].read_only -or ($repositories -and ($mount[0].type -ne 'bind' -or -not (Test-Path -LiteralPath $mount[0].source -PathType Container) -or [IO.Path]::GetFullPath($mount[0].source) -ne [IO.Path]::GetFullPath($repositories[$kind]))) -or (-not $repositories -and $mount[0].type -ne 'volume') -or $service.command -notcontains 'archive_mode=on') { throw "Invalid backup mount or archive policy: $name" }
         $tag = if ($name -eq 'postgres-app') { 'nuxt-layers/desktop-app-backrest:local' } else { 'nuxt-layers/desktop-temporal-backrest:local' }
         if ($service.image -ne $tag -or -not @(docker image ls --filter "reference=$tag" --format '{{.ID}}').Count) { throw "Backup-enabled database image missing: $name" }
     } elseif ($name -ne 'postgres-app' -and $service.image -notmatch '@sha256:[a-f0-9]{64}$') { throw "Unpinned image: $name" }

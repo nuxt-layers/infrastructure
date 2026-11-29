@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\operations'
 $config = Get-Content -LiteralPath $Configuration -Raw | ConvertFrom-Json -AsHashtable
+if ($config.fileBackups) { throw 'Legacy maintenance configuration; re-register through register-desktop-maintenance.ps1 before running.' }
 $guard = [IO.File]::Open((Join-Path $dir 'maintenance.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     $now = [datetime]::UtcNow

@@ -11,6 +11,8 @@ $lock = Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
 if ($lock.TEMPORAL_ADMIN_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed Temporal admin CLI digest required.' }
 $development = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
 if (-not (Test-Path (Join-Path $development 'development.env'))) { throw 'Provision protected development configuration first.' }
+. (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
+Assert-NoLegacyDesktopProfile $development
 $dir = Join-Path $development 'temporal-security'
 $guard = [IO.File]::Open((Join-Path $development 'temporal-security.lock'),'OpenOrCreate','ReadWrite','None')
 try {

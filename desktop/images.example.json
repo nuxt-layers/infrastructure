@@ -8,6 +8,13 @@
   "JAVA_IMAGE": "",
   "JENA_SHA512": "",
   "RESTIC_IMAGE": "",
+  "WIREMOCK_IMAGE": "",
+  "TOXIPROXY_IMAGE": "",
+  "CLAMAV_IMAGE": "",
+  "VIPS_IMAGE": "",
+  "FFMPEG_IMAGE": "",
+  "TESSERACT_IMAGE": "",
+  "LIBREOFFICE_IMAGE": "",
   "AWS_CLI_IMAGE": "",
   "TEMPORAL_ADMIN_IMAGE": ""
 }

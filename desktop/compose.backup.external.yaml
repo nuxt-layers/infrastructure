@@ -1,0 +1,8 @@
+# Operator-selected repository directories; same encrypted backup implementation.
+services:
+  postgres-app:
+    volumes:
+      - "${DESKTOP_APP_BACKUP_DIR:?Required}:/backup"
+  postgres-temporal:
+    volumes:
+      - "${DESKTOP_TEMPORAL_BACKUP_DIR:?Required}:/backup"

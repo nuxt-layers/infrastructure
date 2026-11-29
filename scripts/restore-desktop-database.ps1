@@ -8,6 +8,8 @@ $PSNativeCommandUseErrorActionPreference = $true
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
 if (-not (Test-Path (Join-Path $dir 'backrest/enabled'))) { throw 'Backup is not enabled.' }
+. (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
+Assert-NoLegacyDesktopProfile $dir
 $guard = [IO.File]::Open((Join-Path $dir 'backrest.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     $kind = if ($Scope -eq 'Application') { 'app' } else { 'temporal' }
@@ -17,10 +19,16 @@ try {
     $target = "nl-restore-$kind-$RestoreId"
     $secret = Join-Path $dir "backrest/$kind-password"
     if (-not (Test-Path -LiteralPath $secret -PathType Leaf)) { throw 'Backup credentials unavailable.' }
-    docker volume inspect $repo --format '{{.Name}}' | Out-Null
+    $repositories = Get-DesktopBackupRepositories $dir
+    if ($repositories) {
+        $repositoryMount = "type=bind,src=$($repositories[$kind]),dst=/backup,readonly"
+    } else {
+        docker volume inspect $repo --format '{{.Name}}' | Out-Null
+        $repositoryMount = "type=volume,src=$repo,dst=/backup,readonly"
+    }
     if ($target -in @(docker volume ls --format '{{.Name}}') -or $target -in @(docker ps -a --format '{{.Names}}')) { throw 'Restore identifier already exists; choose an independent target.' }
     docker volume create --label 'nuxt-layers.scope=isolated-restore' $target | Out-Null
-    $mounts = @('--network','none','--mount',"type=volume,src=$target,dst=/var/lib/postgresql", '--mount',"type=volume,src=$repo,dst=/backup,readonly", '--mount',"type=bind,src=$secret,dst=/run/secrets/backrest_password,readonly")
+    $mounts = @('--network','none','--mount',"type=volume,src=$target,dst=/var/lib/postgresql", '--mount',$repositoryMount, '--mount',"type=bind,src=$secret,dst=/run/secrets/backrest_password,readonly")
     docker run --rm @mounts --entrypoint /bin/sh $image -ec 'mkdir -p /var/lib/postgresql/18/docker; chown -R postgres:postgres /var/lib/postgresql; chmod 700 /var/lib/postgresql/18/docker'
     $args = @('--type=immediate','--target-action=promote')
     if ($BackupSet) { $args += "--set=$BackupSet" }

@@ -7,6 +7,9 @@ $PSNativeCommandUseErrorActionPreference=$true
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $input=Get-Content -LiteralPath $ReviewedSources -Raw | ConvertFrom-Json -AsHashtable
 $names=@('COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','DOCKER_CLI_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','JAVA_IMAGE','RESTIC_IMAGE','TEMPORAL_ADMIN_IMAGE','AWS_CLI_IMAGE')
+foreach ($optional in @('WIREMOCK_IMAGE','TOXIPROXY_IMAGE','CLAMAV_IMAGE','VIPS_IMAGE','FFMPEG_IMAGE','TESSERACT_IMAGE','LIBREOFFICE_IMAGE')) {
+    if ($input[$optional]) { $names += $optional }
+}
 if ($input.JENA_SHA512 -notmatch '^[a-fA-F0-9]{128}$') { throw 'Independently reviewed Apache Jena SHA-512 required.' }
 $result=[ordered]@{}
 foreach ($name in $names) {

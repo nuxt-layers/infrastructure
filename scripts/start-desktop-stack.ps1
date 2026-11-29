@@ -2,7 +2,7 @@
 #Requires -RunAsAdministrator
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$ImageLock,
-      [string]$PgBackRestVersion,[string]$JenaArchive,
+      [string]$PgBackRestVersion,[string]$JenaArchive,[string]$DatabaseBackupRoot,
       [securestring]$CoolifyApiToken,[string]$ExpectedManagementFingerprint,
       [string]$FileSourceDirectory,[string]$FileRepositoryDirectory,[string]$FilePasswordFile,
       [switch]$AcceptLocalResidualRisk,[switch]$AcceptManagementAuthority,
@@ -22,6 +22,12 @@ if ($lock.JENA_SHA512 -notmatch '^[a-fA-F0-9]{128}$') { throw 'Reviewed Jena arc
 $base = Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 $backup = Join-Path $base 'development/backrest'
 $ontology = Join-Path $base 'ontology/runtime.json'
+. (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
+if ($DatabaseBackupRoot -and (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
+    $repositories = Get-DesktopBackupRepositories (Join-Path $base 'development')
+    $requested = (Resolve-Path -LiteralPath $DatabaseBackupRoot).Path
+    if (-not $repositories -or [IO.Path]::GetFullPath($repositories.app) -ne [IO.Path]::GetFullPath((Join-Path $requested 'application')) -or [IO.Path]::GetFullPath($repositories.temporal) -ne [IO.Path]::GetFullPath((Join-Path $requested 'temporal'))) { throw 'Existing backup profile differs; explicit repository migration required.' }
+}
 if (-not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
     if (-not $PgBackRestVersion -or -not $AcceptDatabaseRestart) { throw 'Initial database backup integration requires a reviewed PgBackRestVersion and AcceptDatabaseRestart.' }
 }
@@ -30,7 +36,7 @@ if ([bool]$CoolifyApiToken -ne [bool]$ExpectedManagementFingerprint) { throw 'Su
 if (($FileSourceDirectory -or $FileRepositoryDirectory -or $FilePasswordFile) -and -not ($FileSourceDirectory -and $FileRepositoryDirectory -and $FilePasswordFile)) { throw 'Supply all three consistent-export restic paths or none.' }
 & (Join-Path $PSScriptRoot 'start-development.ps1') -AcceptLocalResidualRisk -ImageLock $lockPath
 if (-not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
-    & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -AcceptDatabaseRestart
+    & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -AcceptDatabaseRestart
 }
 & (Join-Path $PSScriptRoot 'start-desktop-management.ps1') -ImageLock $lockPath -AcceptManagementAuthority
 & (Join-Path $PSScriptRoot 'start-desktop-support.ps1') -ImageLock $lockPath -AcceptIngressTrustChange:$AcceptIngressTrustChange

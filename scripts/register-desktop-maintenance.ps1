@@ -16,6 +16,7 @@ if ($Remove) {
     }
     return
 }
+if (Get-ScheduledTask -TaskName 'NuxtLayers-Desktop-DatabaseBackup' -ErrorAction SilentlyContinue) { throw 'Legacy daily database backup task exists; reconcile and explicitly unregister it before registering unified maintenance.' }
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\operations'
 $null = New-Item -ItemType Directory -Force -Path $dir
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value

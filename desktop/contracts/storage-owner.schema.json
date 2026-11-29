@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Desktop S3 owner connection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "endpoint",
+    "region",
+    "forcePathStyle",
+    "bucket",
+    "accessKeyId",
+    "secretAccessKey"
+  ],
+  "properties": {
+    "endpoint": {
+      "const": "http://127.0.0.1:8333"
+    },
+    "region": {
+      "const": "us-east-1"
+    },
+    "forcePathStyle": {
+      "const": true
+    },
+    "bucket": {
+      "type": "string",
+      "pattern": "^nl-[a-z][a-z0-9-]{0,30}$"
+    },
+    "accessKeyId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "writeOnly": true
+    },
+    "secretAccessKey": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "writeOnly": true
+    }
+  }
+}
