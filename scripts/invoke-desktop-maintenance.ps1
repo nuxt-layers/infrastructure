@@ -8,7 +8,7 @@ $config = Get-Content -LiteralPath $Configuration -Raw | ConvertFrom-Json -AsHas
 $guard = [IO.File]::Open((Join-Path $dir 'maintenance.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     $now = [datetime]::UtcNow
-    $result = [ordered]@{ observedAt=$now.ToString('o'); containers=@(); databaseBackup='not-configured'; fileBackup='not-configured'; ingress='unknown'; temporalTokens='not-configured'; outcome='unknown' }
+    $result = [ordered]@{ observedAt=$now.ToString('o'); containers=@(); databaseBackup='not-configured'; fileBackup='not-configured'; objectBackup='not-configured'; ingress='unknown'; temporalTokens='not-configured'; outcome='unknown' }
     $path = Join-Path $dir 'status.json'
     function Publish {
         $tmp = "$path.tmp"
@@ -52,7 +52,19 @@ try {
                 } catch { $result.fileBackup = 'failed' }
             } else { $result.fileBackup = 'previous-backup-not-restore-verified' }
         }
-        $result.outcome = if (@($result.containers | Where-Object state -in @('missing','unavailable','degraded','unknown')).Count -or $result.ingress -eq 'degraded' -or $result.temporalTokens -eq 'failed' -or $result.databaseBackup -eq 'failed' -or $result.fileBackup -eq 'failed') { 'degraded' } else { 'observed-not-full-readiness' }
+        if ($config.objectBackup) {
+            $result.objectBackup = 'scheduled-not-restore-verified'
+            if ((Get-Date).Hour -eq $config.objectBackup.hour -and (Due 'objects' 23)) {
+                try {
+                    $o=$config.objectBackup
+                    & (Join-Path $PSScriptRoot 'invoke-desktop-object-backup.ps1') -ImageLock $config.imageLock -RepositoryDirectory $o.repositoryDirectory -PasswordFile $o.passwordFile -AcceptObjectDowntime | Out-Null
+                    Mark 'objects'
+                    $result.objectBackup='backup-completed-not-restore-verified'
+                } catch { $result.objectBackup='failed' }
+            }
+            if ((Due 'objects' 48) -and $result.objectBackup -ne 'failed') { $result.objectBackup='overdue' }
+        }
+        $result.outcome = if (@($result.containers | Where-Object state -in @('missing','unavailable','degraded','unknown')).Count -or $result.ingress -eq 'degraded' -or $result.temporalTokens -eq 'failed' -or $result.databaseBackup -eq 'failed' -or $result.fileBackup -eq 'failed' -or $result.objectBackup -in @('failed','overdue')) { 'degraded' } else { 'observed-not-full-readiness' }
     } finally { Publish }
     if ($result.outcome -eq 'degraded') { throw 'Desktop maintenance detected degraded resources; inspect protected status.json.' }
 } finally { $guard.Dispose() }

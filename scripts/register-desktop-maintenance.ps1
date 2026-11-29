@@ -4,6 +4,8 @@
 param([Parameter(Mandatory)][string]$ImageLock,
       [switch]$EnableDatabaseBackup,
       [string]$FileSourceDirectory,[string]$FileRepositoryDirectory,[string]$FilePasswordFile,
+      [string]$ObjectRepositoryDirectory,[string]$ObjectPasswordFile,
+      [switch]$AcceptObjectDowntime,[ValidateRange(0,23)][int]$ObjectBackupHour=3,
       [switch]$Remove)
 $ErrorActionPreference = 'Stop'
 $task = 'NuxtLayers-Desktop-Maintenance'
@@ -18,6 +20,10 @@ if ($EnableDatabaseBackup -and -not (Test-Path (Join-Path $env:LOCALAPPDATA 'Nux
 if ($FileSourceDirectory -or $FileRepositoryDirectory -or $FilePasswordFile) {
     if (-not ($FileSourceDirectory -and $FileRepositoryDirectory -and $FilePasswordFile)) { throw 'Supply all three file-backup paths.' }
     $config.fileBackup = @{sourceDirectory=(Resolve-Path -LiteralPath $FileSourceDirectory).Path;repositoryDirectory=(Resolve-Path -LiteralPath $FileRepositoryDirectory).Path;passwordFile=(Resolve-Path -LiteralPath $FilePasswordFile).Path}
+}
+if ($ObjectRepositoryDirectory -or $ObjectPasswordFile -or $AcceptObjectDowntime) {
+    if (-not ($ObjectRepositoryDirectory -and $ObjectPasswordFile -and $AcceptObjectDowntime)) { throw 'Object repository, password and downtime acknowledgement required.' }
+    $config.objectBackup = @{repositoryDirectory=(Resolve-Path -LiteralPath $ObjectRepositoryDirectory).Path;passwordFile=(Resolve-Path -LiteralPath $ObjectPasswordFile).Path;hour=$ObjectBackupHour}
 }
 $path = Join-Path $dir 'maintenance.json'
 $config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $path -Encoding utf8

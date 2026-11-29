@@ -23,6 +23,7 @@ Containers use their explicitly assigned networks, not Windows loopback. Do not 
 - Allocate database owner: scripts/new-desktop-database-owner.ps1. Owner creates schema migrations, grants, RLS and business/outbox records. Role creation is not isolation acceptance.
 - Observe: scripts/get-desktop-status.ps1 returns project/service/state/observedAt; container health does not imply protocol or business readiness.
 - Database protection: scripts/enable-desktop-database-backup.ps1 then invoke-desktop-database-backup.ps1; independent encrypted application and Temporal pgBackRest repositories; no automatic expiration. restore-desktop-database.ps1 recovers to an independent network-disabled volume; logical verification required before any promotion.
+- Object protection: scripts/invoke-desktop-object-backup.ps1 creates an encrypted stopped-provider snapshot and isolated restic restore; explicit maintenance outage and independent custody required. No cross-store atomicity.
 - File protection: scripts/invoke-desktop-file-backup.ps1; explicit protected restic repository, separate password file, consistent owner-approved export, independent empty restore destination.
 - Maintenance: scripts/register-desktop-maintenance.ps1; protected local status file, daily configured backups, token refresh and periodic container/DNS/TLS observations. Missing observations or stale timestamps are unknown, not healthy.
 

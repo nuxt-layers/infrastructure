@@ -26,7 +26,7 @@ switch ($Operation) {
         docker @common -v "${repo}:/backup" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup init
     }
     'Backup' {
-        docker @common -v "${repo}:/backup" -v "${source}:/source:ro" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup backup /source
+        docker @common -v "${repo}:/backup" -v "${source}:/source:ro" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup backup --tag desktop-files-v1 /source
     }
     'Check' {
         docker @common -v "${repo}:/backup" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup check --read-data
@@ -35,6 +35,6 @@ switch ($Operation) {
         if (-not $RestoreDirectory) { throw 'Independent empty restore directory required.' }
         $target = (Resolve-Path -LiteralPath $RestoreDirectory).Path
         if ((Test-Within $target $source) -or (Test-Within $source $target) -or (Test-Within $target $repo) -or (Test-Within $repo $target) -or @(Get-ChildItem -LiteralPath $target -Force).Count) { throw 'Unsafe restore destination.' }
-        docker @common -v "${repo}:/backup:ro" -v "${target}:/restore" $lock.RESTIC_IMAGE --no-lock --password-file /run/backup-password -r /backup restore latest --target /restore
+        docker @common -v "${repo}:/backup:ro" -v "${target}:/restore" $lock.RESTIC_IMAGE --no-lock --password-file /run/backup-password -r /backup restore latest --tag desktop-files-v1 --target /restore
     }
 }

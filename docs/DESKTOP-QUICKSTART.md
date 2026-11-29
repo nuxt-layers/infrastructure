@@ -17,7 +17,7 @@ Coolify administrator onboarding and token creation are explicit security decisi
 
 The registration script requests validation without installation or automatic proxy start. Confirm actual validation and keep the Coolify proxy disabled; Traefik is the independent local ingress. Coolify's production-mode host bind path compatibility and real deployment are not accepted by registration alone.
 
-Prepare an independently held restic repository and an owner-approved consistent export. Use invoke-desktop-file-backup.ps1 -Operation Initialise once, then rerun start-desktop-stack.ps1 with -FileSourceDirectory, -FileRepositoryDirectory and -FilePasswordFile to schedule file backups. This is deliberately not an automated live object-volume dump or automatic promotion of restored data.
+Prepare an independently held restic repository and an owner-approved consistent export. Use invoke-desktop-file-backup.ps1 -Operation Initialise once, then rerun start-desktop-stack.ps1 with -FileSourceDirectory, -FileRepositoryDirectory and -FilePasswordFile to schedule file backups. For consistent object-provider protection, configure -ObjectRepositoryDirectory, -ObjectPasswordFile and -AcceptObjectDowntime; see [object recovery](DESKTOP-OBJECT-RECOVERY.md). The cold snapshot stops SeaweedFS in the approved window. No live-volume dump or automatic promotion.
 
 ## Everyday use
 

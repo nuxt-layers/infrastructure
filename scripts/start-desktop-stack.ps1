@@ -6,7 +6,9 @@ param([Parameter(Mandatory)][string]$ImageLock,
       [securestring]$CoolifyApiToken,[string]$ExpectedManagementFingerprint,
       [string]$FileSourceDirectory,[string]$FileRepositoryDirectory,[string]$FilePasswordFile,
       [switch]$AcceptLocalResidualRisk,[switch]$AcceptManagementAuthority,
-      [switch]$AcceptDatabaseRestart,[switch]$AcceptIngressTrustChange)
+      [switch]$AcceptDatabaseRestart,[switch]$AcceptIngressTrustChange,
+      [string]$ObjectRepositoryDirectory,[string]$ObjectPasswordFile,
+      [switch]$AcceptObjectDowntime,[ValidateRange(0,23)][int]$ObjectBackupHour=3)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if (-not $AcceptLocalResidualRisk -or -not $AcceptManagementAuthority) { throw 'Both explicit local risk acknowledgements are required.' }
@@ -55,6 +57,21 @@ if ($FileSourceDirectory) {
         $maintenance.FilePasswordFile=$previous.fileBackup.passwordFile
     }
 }
+if ($ObjectRepositoryDirectory -or $ObjectPasswordFile -or $AcceptObjectDowntime) {
+    if (-not ($ObjectRepositoryDirectory -and $ObjectPasswordFile -and $AcceptObjectDowntime)) { throw 'Object repository, password and downtime acknowledgement required.' }
+    $maintenance.ObjectRepositoryDirectory=$ObjectRepositoryDirectory
+    $maintenance.ObjectPasswordFile=$ObjectPasswordFile
+    $maintenance.AcceptObjectDowntime=$true
+    $maintenance.ObjectBackupHour=$ObjectBackupHour
+} elseif (Test-Path (Join-Path $base 'operations/maintenance.json')) {
+    $previous=Get-Content -LiteralPath (Join-Path $base 'operations/maintenance.json') -Raw | ConvertFrom-Json
+    if ($previous.objectBackup) {
+        $maintenance.ObjectRepositoryDirectory=$previous.objectBackup.repositoryDirectory
+        $maintenance.ObjectPasswordFile=$previous.objectBackup.passwordFile
+        $maintenance.AcceptObjectDowntime=$true
+        $maintenance.ObjectBackupHour=$previous.objectBackup.hour
+    }
+}
 & (Join-Path $PSScriptRoot 'register-desktop-maintenance.ps1') @maintenance
 & (Join-Path $PSScriptRoot 'verify-development.ps1')
 & (Join-Path $PSScriptRoot 'verify-desktop-support.ps1')
@@ -62,4 +79,5 @@ if ($FileSourceDirectory) {
 Write-Host 'Persistent Desktop services and maintenance provisioned. Restart policies retain existing services when Docker Desktop restarts.'
 if (-not (Test-Path (Join-Path $base 'management/registration.json'))) { Write-Warning 'Coolify initial administrator/API-token onboarding and management registration remain required.' }
 if (-not $maintenance.FileSourceDirectory) { Write-Warning 'Restic scheduling is not configured: supply a protected independent repository and consistent export.' }
+if (-not $maintenance.ObjectRepositoryDirectory) { Write-Warning 'Consistent object backup not configured: supply repository, password and downtime approval.' }
 Write-Host 'Owner protocol, deployment, cross-scope and independent recovery acceptance remain required.'
