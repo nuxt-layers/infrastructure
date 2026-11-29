@@ -6,6 +6,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 if ((docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $project = 'nuxt-layers-development'
 $expected = @{ 'postgres-app'=@('5432/tcp'); 'postgres-temporal'=@(); temporal=@('7233/tcp'); seaweedfs=@('8333/tcp'); mailpit=@('1025/tcp','8025/tcp') }
+if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/enabled')) { $expected.jwks = @() }
 $seen = @{}
 foreach ($id in @(docker ps -aq)) {
     $c = (docker inspect --format '{"project":{{json (index .Config.Labels "com.docker.compose.project")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"host":{{json .HostConfig.NetworkMode}},"ports":{{json .HostConfig.PortBindings}},"all":{{json .HostConfig.PublishAllPorts}},"privileged":{{json .HostConfig.Privileged}},"running":{{json .State.Running}},"restart":{{json .HostConfig.RestartPolicy.Name}}}' $id | Out-String) | ConvertFrom-Json -AsHashtable

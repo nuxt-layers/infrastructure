@@ -1,6 +1,6 @@
 #Requires -Version 7
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$ConfigDirectory)
+param([Parameter(Mandatory)][string]$ConfigDirectory,[switch]$Authenticated)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if ((docker context show).Trim() -ne 'desktop-linux') { throw 'Docker Desktop Linux context required.' }
@@ -26,6 +26,7 @@ try {
     }
     if ((Sql temporal 'SELECT curr_version FROM schema_version') -ne '1.16' -or (Sql temporal_visibility 'SELECT curr_version FROM schema_version') -ne '1.9' -or (Sql postgres "SELECT NOT rolcanlogin FROM pg_roles WHERE rolname='temporal_migration'") -ne 't' -or (Sql temporal "SELECT NOT has_table_privilege('temporal_execution','schema_version','UPDATE')") -ne 't' -or (Sql temporal_visibility "SELECT NOT has_table_privilege('temporal_visibility_runtime','schema_version','UPDATE')") -ne 't') { throw 'Temporal schema/role verification failed.' }
     if (-not (Test-Path $marker)) { New-Item -ItemType File -Path $marker | Out-Null }
+    if ($Authenticated) { Write-Host 'Temporal schema and migration role verified; authenticated namespace bootstrap is separate.'; return }
     $ready = $false
     for ($attempt=0; $attempt -lt 30; $attempt++) {
         try {

@@ -8,5 +8,6 @@
   "JAVA_IMAGE": "",
   "JENA_SHA512": "",
   "RESTIC_IMAGE": "",
-  "AWS_CLI_IMAGE": ""
+  "AWS_CLI_IMAGE": "",
+  "TEMPORAL_ADMIN_IMAGE": ""
 }

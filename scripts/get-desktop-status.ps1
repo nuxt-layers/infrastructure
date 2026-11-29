@@ -7,6 +7,7 @@ $expected = @{
  'nuxt-layers-management'=@('coolify','postgres','redis','management-host')
  'nuxt-layers-support'=@('proxy','dns','site')
 }
+if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/enabled')) { $expected['nuxt-layers-development'] += 'jwks' }
 $result = foreach ($project in $expected.Keys) {
     foreach ($service in $expected[$project]) {
         $ids = @(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$service")

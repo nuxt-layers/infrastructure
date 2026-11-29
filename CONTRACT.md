@@ -7,7 +7,7 @@ Infrastructure is the host build and operational specification, not a Nuxt capab
 | Resource | Windows host endpoint | Scope / supplied material |
 | --- | --- | --- |
 | Application PostgreSQL | 127.0.0.1:5432 / nuxt_layers | Separate owner migration, runtime and diagnostic JSON files (schema in desktop/contracts); never bootstrap credentials |
-| Temporal | 127.0.0.1:7233 | Existing local H1 database isolation; frontend currently unauthenticated. Synthetic-only; not an accepted authenticated transport |
+| Temporal | 127.0.0.1:7233 | H2 mutual TLS and signed namespace-scoped JWTs when configured via start-development -ImageLock; new-desktop-temporal-consumer.ps1 and temporal-consumer.schema.json. Legacy H1 is synthetic-only. |
 | S3 | http://127.0.0.1:8333 | Scoped bucket connection via new-desktop-object-owner.ps1 and object-owner.schema.json; operator credential is never a runtime consumer credential |
 | SMTP / mail inspection | 127.0.0.1:1025 / http://127.0.0.1:8025 | Synthetic mail only; no external relay or real personal data |
 | Ingress | https://ingress.development.test:443 | Explicit local leaf trust; exact hostname fixture only |
