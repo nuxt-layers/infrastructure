@@ -52,6 +52,7 @@ services:
     entrypoint: ["/bin/bash", "-ec"]
     command:
       - |
+        until test -f /run/local-state/temporal-ready; do sleep 2; done
         export BIND_ON_IP=0.0.0.0
         export TEMPORAL_BROADCAST_ADDRESS=$$(getent hosts "$$(hostname)" | awk 'NR==1 {print $$1}')
         test -n "$$TEMPORAL_BROADCAST_ADDRESS"
@@ -72,6 +73,7 @@ services:
       TEMPORAL_CLI_ADDRESS: temporal:7233
     volumes:
       - ${LOCAL_CONFIG_DIR:?Required}/dynamicconfig:/etc/temporal/config/dynamicconfig:ro
+      - ${LOCAL_CONFIG_DIR:?Required}/state:/run/local-state:ro
     ports: ["127.0.0.1:7233:7233"]
     networks: [persistence, application]
     logging: *bounded
@@ -84,6 +86,9 @@ services:
       - ${LOCAL_CONFIG_DIR:?Required}/s3.json:/run/config/s3.json:ro
     ports: ["127.0.0.1:8333:8333"]
     networks: [application]
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 256
     logging: *bounded
   mailpit:
     image: ${MAILPIT_IMAGE:?Reviewed digest required}
@@ -94,6 +99,9 @@ services:
     volumes: [mail_data:/data]
     ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
     networks: [application]
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
     logging: *bounded
 networks:
   application: {}
