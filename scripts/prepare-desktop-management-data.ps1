@@ -55,8 +55,11 @@ $mounts=@('--mount',"type=volume,src=$dataVolume,dst=/desktop-data",'--mount',"t
 $stopped=@()
 try {
     if ($legacyIds.Count) {
-        # No fabricated marker or silent adoption of lost legacy state.
-        docker run --rm --network none --read-only --mount 'type=bind,src=/data/coolify,dst=/legacy,readonly' --entrypoint sh $image -ec 'test "$(cat /legacy/.nuxt-layers-desktop)" = nuxt-layers-desktop-v1'
+        # Classify without changing the old directory, then repeat the same
+        # check inside the migration container after stopping its writers.
+        $legacyKind=(docker run --rm --network none --read-only --mount 'type=bind,src=/data/coolify,dst=/legacy,readonly' --entrypoint sh $image -ec $script sh --classify-only | Out-String).Trim()
+        if ($legacyKind -notin @('marked','empty-scaffold')) { throw 'Unexpected legacy storage classification.' }
+        if ($legacyKind -eq 'empty-scaffold') { Write-Host 'Legacy path contains only empty known bind directories; no old files will be copied or deleted.' }
         foreach ($c in ($legacyIds | Sort-Object { if ($_.Config.Labels.'com.docker.compose.service' -eq 'coolify') { 0 } else { 1 } })) {
             if ($c.State.Running) { docker stop --time 60 $c.Id | Out-Null; $stopped+=$c.Id }
         }
