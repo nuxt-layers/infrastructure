@@ -6,6 +6,9 @@ $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 if (-not $AcceptTemporalRestart -or ($Scope -eq 'Authority' -and -not $AcceptTrustChange)) { throw 'Explicit Temporal downtime and, for authority rotation, consumer trust-change approval required.' }
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:COMPOSE_FILE -or $env:COMPOSE_PROJECT_NAME -or $env:COMPOSE_PROFILES -or $env:LOCAL_CONFIG_DIR -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Unmodified Docker Desktop Linux context required.' }
+# JWT bind mounts are immutable for a worker lifetime. Remove the scoped
+# worker before replacing signing keys; restart only after successful rotation.
+if (@(docker ps -aq --filter 'label=nuxt-layers.scope=desktop-temporal-maintenance').Count) { throw 'Remove the Desktop Temporal maintenance container before rotation, then rerun start-desktop-token-maintenance.ps1 after successful rotation.' }
 . (Join-Path $PSScriptRoot '../desktop/temporal/credentials.ps1')
 $development=Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
 $dir=Join-Path $development 'temporal-security'
