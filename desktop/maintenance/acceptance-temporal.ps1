@@ -24,7 +24,7 @@ function AssertToken([string]$Role) {
     }
     $now=[datetimeoffset]::UtcNow.ToUnixTimeSeconds()
     if ($header.alg -cne 'RS256' -or $header.kid -cne 'desktop-local-v1' -or $payload.sub -cne $name -or $payload.iat -gt $now -or $payload.iat -lt ($now-120) -or $payload.exp -lt ($now+3500) -or $payload.exp -gt ($now+3600) -or @($payload.permissions).Count -ne @($expected).Count -or (Compare-Object @($expected | Sort-Object) @($payload.permissions | Sort-Object) -CaseSensitive)) { throw 'Token scope or lifetime mismatch.' }
-    $cert=[Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPemFile('/signer/jwt.crt')
+    $cert=[Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem([IO.File]::ReadAllText('/signer/jwt.crt'))
     $key=[Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($cert)
     try {
         if (-not $key.VerifyData([Text.Encoding]::ASCII.GetBytes("$($parts[0]).$($parts[1])"),(Decode $parts[2]),[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)) { throw 'Token signature mismatch.' }
