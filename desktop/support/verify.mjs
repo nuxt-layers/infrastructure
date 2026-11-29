@@ -22,7 +22,20 @@ function query(servername, requestHost, trust = ca) {
     req.end();
   });
 }
-assert.equal(await query(host,host),200);
+// Compose running status does not guarantee the asynchronous file provider has loaded.
+let ready = false;
+for (let attempt = 0; attempt < 10; attempt++) {
+  try {
+    assert.equal(await query(host,host),200);
+    ready = true;
+    break;
+  } catch (error) {
+    if (attempt === 9) throw error;
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+}
+assert.ok(ready);
+
 assert.ok([404,421].includes(await query(host,'unregistered.development.test')));
 await assert.rejects(() => query('unregistered.development.test','unregistered.development.test'),e => /TLS|SSL|CERT|ECONNRESET|EPROTO/.test(e.code ?? ''));
 console.log('PASS: exact local DNS, unknown/out-of-zone refusal, trusted TLS and unknown-host rejection.');
