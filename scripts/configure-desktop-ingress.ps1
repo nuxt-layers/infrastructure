@@ -6,18 +6,27 @@ param([ValidateSet('Ensure','Publish','Withdraw')][string]$Operation='Ensure',
       [ValidatePattern('^[a-z][a-z0-9-]{0,61}[a-z0-9]\.development\.test$')][string]$Hostname,
       [ValidatePattern('^[a-z][a-z0-9-]{0,62}$')][string]$TargetAlias,
       [ValidateRange(1,65535)][int]$TargetPort=80,
-      [int]$ExpectedRevision=-1,[switch]$AcceptRouteChange,[switch]$AcceptIngressTrustChange)
+      [int]$ExpectedRevision=-1,[switch]$AcceptRouteChange,[switch]$AcceptIngressTrustChange,[string]$WorkerDirectory)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
-$dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\support'
-if (-not (Test-Path $dir)) { throw 'Provision support directory first.' }
-$guard = [IO.File]::Open((Join-Path $dir 'routes.lock'),'OpenOrCreate','ReadWrite','None')
+if ($WorkerDirectory) {
+    if (-not $IsLinux -or $env:NUXT_LAYERS_INGRESS_WORKER -cne '1' -or $WorkerDirectory -cne '/support' -or $Operation -ne 'Ensure' -or $AcceptRouteChange -or $AcceptIngressTrustChange) { throw 'Worker mode is restricted to existing local certificate renewal.' }
+    $dir=$WorkerDirectory
+} else {
+    if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
+    $dir=Join-Path $env:LOCALAPPDATA 'NuxtLayers/support'
+}
+if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw 'Provision support directory first.' }
+# Exclusive creation is visible on the shared filesystem to both operating
+# systems. Do not silently break a stale guard left by an interrupted writer.
+$guardPath=Join-Path $dir 'routes-write.guard'
+$guard=[IO.File]::Open($guardPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
 try {
     $caDir = Join-Path $dir 'authority'
     $certDir = Join-Path $dir 'certificates'
     $manifest = Join-Path $dir 'routes.json'
     $caPath = Join-Path $caDir 'ca.crt'
+    if ($WorkerDirectory -and (-not (Test-Path -LiteralPath $manifest -PathType Leaf) -or -not (Test-Path -LiteralPath $caPath -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $caDir 'ca.key') -PathType Leaf))) { throw 'Worker must not initialise or replace ingress trust.' }
     if (-not (Test-Path $caDir)) {
         if ((Test-Path (Join-Path $certDir 'ingress.crt')) -and -not $AcceptIngressTrustChange) { throw 'Existing self-signed trust requires explicit AcceptIngressTrustChange.' }
         $null = New-Item -ItemType Directory -Path $caDir
@@ -63,6 +72,7 @@ try {
         $serial = [uint32]([long]$state.revision + 1)
         $zone = @('$ORIGIN development.test.','$TTL 60',"@ IN SOA ingress.development.test. hostmaster.development.test. ($serial 60 60 3600 60)",'@ IN NS ingress.development.test.')
         $seen = @{}
+        $renewed=0
         foreach ($route in $state.routes) {
             $name = [string]$route.hostname
             if ($name -notmatch '^[a-z][a-z0-9-]{0,61}[a-z0-9]\.development\.test$' -or $route.alias -notmatch '^[a-z][a-z0-9-]{0,62}$' -or [int]$route.port -lt 1 -or [int]$route.port -gt 65535 -or $seen.ContainsKey($name)) { throw 'Invalid or duplicate ingress registry entry.' }
@@ -74,10 +84,25 @@ try {
                 if ((Test-Path $path) -and (Test-Path (Join-Path $certDir "$($route.certificate).key"))) {
                     $pem = (Get-Content -LiteralPath $path -Raw) -replace '-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s',''
                     $cert = [X509Certificate2]::new([Convert]::FromBase64String($pem))
-                    try { $leafCurrent = $cert.NotAfter.ToUniversalTime() -gt [datetime]::UtcNow.AddDays(7) } finally { $cert.Dispose() }
+                    try {
+                        $leafCurrent=$cert.NotBefore.ToUniversalTime() -le [datetime]::UtcNow -and $cert.NotAfter.ToUniversalTime() -gt [datetime]::UtcNow.AddDays(7)
+                        if ($leafCurrent) {
+                            $pair=[X509Certificate2]::CreateFromPemFile($path,(Join-Path $certDir "$($route.certificate).key"))
+                            try {
+                                $chain=[X509Chain]::new()
+                                try {
+                                    $chain.ChainPolicy.TrustMode=[X509ChainTrustMode]::CustomRootTrust
+                                    $null=$chain.ChainPolicy.CustomTrustStore.Add($ca)
+                                    $chain.ChainPolicy.RevocationMode=[X509RevocationMode]::NoCheck
+                                    $leafCurrent=$chain.Build($pair) -and $pair.GetNameInfo([X509NameType]::DnsName,$false) -ceq $name
+                                } finally { $chain.Dispose() }
+                            } finally { $pair.Dispose() }
+                        }
+                    } finally { $cert.Dispose() }
                 }
             }
             if (-not $leafCurrent) {
+                $renewed++
                 if ($ca.NotAfter.ToUniversalTime() -le [datetime]::UtcNow.AddDays(30)) { throw 'Ingress CA requires controlled renewal.' }
                 $key = [RSA]::Create(3072)
                 try {
@@ -125,6 +150,6 @@ development.test:53 {
     }
 }
 '@
-        [pscustomobject]@{revision=$state.revision;desiredRoutes=@($state.routes.hostname);state='desired-written-not-protocol-verified';caPath=$caPath}
+        [pscustomobject]@{revision=$state.revision;desiredRoutes=@($state.routes.hostname);state='desired-written-not-protocol-verified';renewed=$renewed;caPath=$caPath}
     } finally { $ca.Dispose() }
-} finally { $guard.Dispose() }
+} finally { $guard.Dispose(); Remove-Item -LiteralPath $guardPath -Force }
