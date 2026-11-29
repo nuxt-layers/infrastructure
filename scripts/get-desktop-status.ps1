@@ -8,6 +8,12 @@ $expected = @{
  'nuxt-layers-support'=@('proxy','dns','site')
 }
 if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/enabled')) { $expected['nuxt-layers-development'] += 'jwks' }
+$base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
+if (Test-Path (Join-Path $base 'operations/maintenance.json')) {
+    $config=Get-Content -LiteralPath (Join-Path $base 'operations/maintenance.json') -Raw | ConvertFrom-Json
+    $expected['nuxt-layers-maintenance']=@('temporal-token-renewal')
+    if ($config.fileBackup) { $expected['nuxt-layers-maintenance'] += 'file-backup' }
+}
 $result = foreach ($project in $expected.Keys) {
     foreach ($service in $expected[$project]) {
         $ids = @(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$service")
