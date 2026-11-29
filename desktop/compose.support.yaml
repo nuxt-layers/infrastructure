@@ -23,7 +23,7 @@ services:
   dns:
     image: ${COREDNS_IMAGE:?Reviewed digest required}
     restart: unless-stopped
-    command: ["-conf", "/config/Corefile"]
+    command: ["-conf", "/config/Corefile.authoritative"]
     volumes:
       - "${DESKTOP_SUPPORT_DIR}/dns:/config:ro"
     ports: ["127.0.0.1:15353:53/udp", "127.0.0.1:15353:53/tcp"]
