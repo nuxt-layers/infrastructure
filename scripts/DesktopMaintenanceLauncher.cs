@@ -45,8 +45,7 @@ internal static class DesktopMaintenanceLauncher
                 FileName = args[0],
                 Arguments = arguments,
                 UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = Path.GetDirectoryName(args[1])
+                CreateNoWindow = true
             };
             using (Process child = Process.Start(start))
             {
