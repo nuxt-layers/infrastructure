@@ -10,7 +10,7 @@ Infrastructure is the host build and operational specification, not a Nuxt capab
 | Temporal | 127.0.0.1:7233 | H2 mutual TLS and signed namespace-scoped JWTs when configured via start-development -ImageLock; new-desktop-temporal-consumer.ps1 and temporal-consumer.schema.json. Legacy H1 is synthetic-only. |
 | S3 | http://127.0.0.1:8333 | Scoped bucket connection via new-desktop-object-owner.ps1 and object-owner.schema.json; operator credential is never a runtime consumer credential |
 | SMTP / mail inspection | 127.0.0.1:1025 / http://127.0.0.1:8025 | Synthetic mail only; no external relay or real personal data |
-| Ingress | https://ingress.development.test:443 | Explicit local leaf trust; exact hostname fixture only |
+| Ingress | https://ingress.development.test:443 | Explicit local CA trust, exact synthetic registry and revisioned operator route configuration; desired state is not applied Site Hosting evidence |
 | DNS | 127.0.0.1:5353 TCP/UDP | Synthetic development.test zone; explicit resolver |
 | Coolify | http://127.0.0.1:8000 | Local authorised workstation infrastructure operators only; never application credentials |
 | Ontology | scripts/invoke-desktop-ontology.ps1 | Prepared or explicit-archive bounded network-disabled Jena invocation; owner-provided Turtle and SHACL, exit 2 means nonconformance |
@@ -19,11 +19,11 @@ Containers use their explicitly assigned networks, not Windows loopback. Do not 
 
 ## Lifecycle
 
-- Provision: scripts/start-desktop-stack.ps1; explicit local risk and management authority acknowledgements and reviewed image lock.
+- Provision: scripts/start-desktop-stack.ps1; explicit local risk and management authority acknowledgements, reviewed image lock and initial recovery/ontology inputs. See docs/DESKTOP-QUICKSTART.md.
 - Allocate database owner: scripts/new-desktop-database-owner.ps1. Owner creates schema migrations, grants, RLS and business/outbox records. Role creation is not isolation acceptance.
 - Observe: scripts/get-desktop-status.ps1 returns project/service/state/observedAt; container health does not imply protocol or business readiness.
 - Database protection: scripts/enable-desktop-database-backup.ps1 then invoke-desktop-database-backup.ps1; independent encrypted application and Temporal pgBackRest repositories; no automatic expiration. restore-desktop-database.ps1 recovers to an independent network-disabled volume; logical verification required before any promotion.
 - File protection: scripts/invoke-desktop-file-backup.ps1; explicit protected restic repository, separate password file, consistent owner-approved export, independent empty restore destination.
-- Maintenance: scripts/register-desktop-maintenance.ps1; protected local status file, daily configured backups and periodic container/TLS observations. Missing observations or stale timestamps are unknown, not healthy.
+- Maintenance: scripts/register-desktop-maintenance.ps1; protected local status file, daily configured backups, token refresh and periodic container/DNS/TLS observations. Missing observations or stale timestamps are unknown, not healthy.
 
 Native Debian/Coolify and future Hetzner deployment retain their independent manifests and procedures. Local credentials, development certificates and backup volumes must never be reused in production. No public endpoints, paid activation or production acceptance implied.

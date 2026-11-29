@@ -49,5 +49,6 @@ try {
         docker @overlay exec -T -u postgres $service backrest check
         docker @overlay exec -T -u postgres $service backrest --type=full backup
     }
+    Set-Content -LiteralPath (Join-Path $backup 'initial-backup-completed') -Value ([datetime]::UtcNow.ToString('o'))
     Write-Host 'Independent encrypted database repositories initialised. Restore acceptance and independent backup custody remain required.'
 } finally { $guard.Dispose() }

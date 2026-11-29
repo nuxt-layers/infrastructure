@@ -27,8 +27,9 @@ try {
             try { & (Join-Path $PSScriptRoot 'refresh-desktop-temporal-tokens.ps1'); $result.temporalTokens='refreshed' } catch { $result.temporalTokens='failed' }
         }
         try {
+            & (Join-Path $PSScriptRoot 'configure-desktop-ingress.ps1') -Operation Ensure | Out-Null
             & (Join-Path $PSScriptRoot 'verify-desktop-support.ps1') | Out-Null
-            $result.ingress = 'tls-route-verified'
+            $result.ingress = 'dns-tls-route-verified'
         } catch { $result.ingress = 'degraded' }
         if ($config.databaseBackup) {
             $result.databaseBackup = 'unknown'

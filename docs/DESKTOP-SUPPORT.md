@@ -1,7 +1,11 @@
-# Local ingress support
+# Local DNS and ingress
 
-Use reviewed digest-qualified TRAEFIK_IMAGE and COREDNS_IMAGE entries in the local image-lock JSON. Run start-desktop-support.ps1 -ImageLock <path> then verify-desktop-support.ps1. All published bindings are loopback. The dedicated DNS server listens on port 5353 and does not become the Windows system resolver. It serves only the synthetic development.test zone. The initial ingress route is a health-only fixture, not a Site Hosting binding or a Coolify-managed application.
+The persistent Traefik and CoreDNS services bind only 127.0.0.1:443 and 127.0.0.1:5353 (TCP/UDP). DNS answers only registered exact development.test names, refuses other zones, and is not the Windows system resolver. No public CA or machine trust-store modification. The protected ingress authority signs 30-day exact-host leaves and the maintenance task renews leaves before expiry. Only certificates and leaf keys, never the signing authority, are mounted into Traefik. CA renewal remains explicit.
 
-The generated certificate is a 30-day explicitly trusted self-signed leaf for the initial route. No machine trust store modifications, public CA or ACME account. Clients must supply the certificate explicitly. Renewal, dynamic authorised site bindings and local CA integration are separate operational obligations. The development project is intentionally not attached to ingress by default. Do not expose the Coolify control plane through this route.
+The fixture ingress.development.test is always present. The operator can publish or withdraw an exact synthetic route using the protected registry revision and an already approved target alias on nuxt-layers-support_ingress:
 
-Containers persist and restart with Docker Desktop unless explicitly stopped. Native Debian is unchanged.
+    .\scripts\configure-desktop-ingress.ps1 -Operation Publish -Hostname app.development.test -TargetAlias app -TargetPort 3000 -ExpectedRevision 0 -AcceptRouteChange
+
+Use -Operation Withdraw with the exact current revision and hostname to remove the route. The operation emits desired-written-not-protocol-verified, not Site Hosting activation evidence. Verify the actual hostname, route target, TLS identity and withdrawal separately before recording an applied binding. Never attach arbitrary workloads to ingress or route the control plane, database or operator-only endpoints. Unknown host and SNI must fail; each route has a separate TLS option identity to support domain-fronting rejection. Local hostname claims do not prove tenant ownership.
+
+Run verify-desktop-support.ps1 for the initial DNS/TLS fixture and unknown-name refusal. These checks require Node.js. Old self-signed leaf clients must explicitly switch to support/authority/ca.crt after approved trust migration. No native Debian changes.

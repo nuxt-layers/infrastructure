@@ -37,18 +37,19 @@ function New-DesktopTemporalLeaf([string]$AuthorityDirectory,[string]$Name,[stri
 }
 function New-DesktopTemporalToken([string]$AuthorityDirectory,[string]$Subject,[string[]]$Permissions,[int]$Minutes) {
     if ($Minutes -lt 1 -or $Minutes -gt 60) { throw 'Token lifetime outside local policy.' }
-    $key = [RSA]::Create()
+    $signer = [X509Certificate2]::CreateFromPemFile((Join-Path $AuthorityDirectory 'jwt.crt'),(Join-Path $AuthorityDirectory 'jwt.key'))
+    $key = [RSACertificateExtensions]::GetRSAPrivateKey($signer)
     try {
-        $key.ImportFromPem((Get-Content -LiteralPath (Join-Path $AuthorityDirectory 'jwt.key') -Raw))
         $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
         $header = @{alg='RS256';typ='JWT';kid='desktop-local-v1'} | ConvertTo-Json -Compress
         $payload = @{sub=$Subject;iat=($now-30);exp=($now+60*$Minutes);permissions=@($Permissions)} | ConvertTo-Json -Compress
         $signed = (ConvertTo-DesktopBase64Url ([Text.Encoding]::UTF8.GetBytes($header))) + '.' + (ConvertTo-DesktopBase64Url ([Text.Encoding]::UTF8.GetBytes($payload)))
         $signed + '.' + (ConvertTo-DesktopBase64Url ($key.SignData([Text.Encoding]::ASCII.GetBytes($signed),[HashAlgorithmName]::SHA256,[RSASignaturePadding]::Pkcs1)))
-    } finally { $key.Dispose() }
+    } finally { $key.Dispose(); $signer.Dispose() }
 }
 function Assert-DesktopTemporalCertificate([string]$Path) {
-    $cert = [X509Certificate2]::CreateFromPemFile($Path)
+    $pem = (Get-Content -LiteralPath $Path -Raw) -replace '-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s',''
+    $cert = [X509Certificate2]::new([Convert]::FromBase64String($pem))
     try {
         if ($cert.NotAfter.ToUniversalTime() -le [datetime]::UtcNow.AddDays(2) -or $cert.NotBefore.ToUniversalTime() -gt [datetime]::UtcNow) { throw 'Temporal certificate expired or requires explicit renewal.' }
     } finally { $cert.Dispose() }

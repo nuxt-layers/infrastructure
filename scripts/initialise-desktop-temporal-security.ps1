@@ -34,6 +34,9 @@ try {
         $signer = [RSA]::Create(3072)
         try {
             Write-DesktopPrivateText (Join-Path $authority 'jwt.key') $signer.ExportPkcs8PrivateKeyPem()
+            $signingRequest = [CertificateRequest]::new('CN=Desktop local JWT signer',$signer,[HashAlgorithmName]::SHA256,[RSASignaturePadding]::Pkcs1)
+            $signingCertificate = $signingRequest.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5),[DateTimeOffset]::UtcNow.AddDays(365))
+            try { Write-DesktopPrivateText (Join-Path $authority 'jwt.crt') $signingCertificate.ExportCertificatePem() } finally { $signingCertificate.Dispose() }
             $public = $signer.ExportParameters($false)
             $jwks = @{keys=@(@{kty='RSA';kid='desktop-local-v1';alg='RS256';use='sig';n=(ConvertTo-DesktopBase64Url $public.Modulus);e=(ConvertTo-DesktopBase64Url $public.Exponent)})} | ConvertTo-Json -Depth 5 -Compress
             Write-DesktopPrivateText (Join-Path $dir 'public/jwks.json') $jwks
@@ -44,7 +47,7 @@ try {
         New-DesktopTemporalLeaf $authority 'desktop-operator' (Join-Path $dir 'operator') 'client' $false $true
         Write-DesktopPrivateText (Join-Path $dir 'admin-image') $lock.TEMPORAL_ADMIN_IMAGE
     }
-    foreach ($file in @('authority/ca.crt','authority/ca.key','authority/jwt.key','public/jwks.json','server/ca.crt','server/internode.crt','server/internode.key','server/frontend.crt','server/frontend.key','operator/ca.crt','operator/client.crt','operator/client.key','admin-image')) {
+    foreach ($file in @('authority/ca.crt','authority/ca.key','authority/jwt.key','authority/jwt.crt','public/jwks.json','server/ca.crt','server/internode.crt','server/internode.key','server/frontend.crt','server/frontend.key','operator/ca.crt','operator/client.crt','operator/client.key','admin-image')) {
         if (-not (Test-Path -LiteralPath (Join-Path $dir $file) -PathType Leaf)) { throw 'Incomplete Temporal security state; reconcile without regenerating keys.' }
     }
     foreach ($file in @('authority/ca.crt','server/internode.crt','server/frontend.crt','operator/client.crt')) { Assert-DesktopTemporalCertificate (Join-Path $dir $file) }

@@ -2,6 +2,8 @@
 
 Docker Desktop with Linux containers on Windows is the primary development environment. Native Debian Docker and Coolify remain the separate hosting acceptance environment; do not run both backend stacks concurrently. No production activation or paid infrastructure is required.
 
+For the complete Desktop profile, follow [full provisioning](DESKTOP-QUICKSTART.md). The commands below are the legacy core-only profile.
+
 ## First provisioning
 
 Keep existing hosting data and configuration. Gracefully stop any native Debian Docker workloads before switching engines; do not delete their volumes or use Docker Desktop integration for the Debian distribution running the separate native engine. Start Docker Desktop and select desktop-linux. In elevated PowerShell 7 from this repository:
@@ -29,7 +31,7 @@ This checks container policy and TCP connectivity, not full protocol acceptance.
 | SMTP capture | 127.0.0.1:1025 |
 | Mailpit UI | http://127.0.0.1:8025 |
 
-Temporal persistence has no published port. See LOCAL-BACKEND.md for shared configuration boundaries and APPLICATION-INTEGRATION.md for host-owned clients. Bootstrap database and S3 operator identities are not consumer runtime identities. Scoped credentials, backups, Jena consumption, Temporal authenticated transport and integrated acceptance remain outstanding. Do not activate backup automation until a protected independent backup destination and restore procedure are established.
+Temporal persistence has no published port. See LOCAL-BACKEND.md for shared configuration boundaries and APPLICATION-INTEGRATION.md for host-owned clients. Bootstrap database and S3 operator identities are not consumer runtime identities. The full Desktop profile now contains scoped credential provisioning, backup tooling, prepared Jena runtime and authenticated Temporal configuration; see the full provisioning guide. Owner integrated acceptance remains outstanding. Do not activate backup automation until a protected independent backup destination and restore procedure are established.
 
 ## Hosting profile
 
