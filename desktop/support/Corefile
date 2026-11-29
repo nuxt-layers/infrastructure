@@ -1,0 +1,12 @@
+development.test:53 {
+    hosts {
+        127.0.0.1 ingress.development.test
+        ttl 60
+    }
+    errors
+}
+.:53 {
+    template IN ANY {
+        rcode REFUSED
+    }
+}

@@ -1,0 +1,19 @@
+http:
+  routers:
+    local-ingress:
+      rule: "Host(`ingress.development.test`)"
+      entryPoints: [websecure]
+      service: local-ingress
+      tls: {}
+  services:
+    local-ingress:
+      loadBalancer:
+        servers: [{url: "http://site:80"}]
+tls:
+  certificates:
+    - certFile: /certificates/ingress.crt
+      keyFile: /certificates/ingress.key
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: true

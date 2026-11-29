@@ -1,0 +1,44 @@
+# Persistent Desktop-only supporting services. No public ingress or Docker socket.
+services:
+  proxy:
+    image: ${TRAEFIK_IMAGE:?Reviewed digest required}
+    restart: unless-stopped
+    command:
+      - --entrypoints.websecure.address=:8443
+      - --providers.file.directory=/dynamic
+      - --providers.file.watch=true
+      - --api=false
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    ports: ["127.0.0.1:443:8443"]
+    volumes:
+      - "${DESKTOP_SUPPORT_DIR:?Required}/routes:/dynamic:ro"
+      - "${DESKTOP_SUPPORT_DIR}/certificates:/certificates:ro"
+    networks: [ingress]
+    mem_limit: 256m
+    pids_limit: 128
+    logging: &bounded
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  dns:
+    image: ${COREDNS_IMAGE:?Reviewed digest required}
+    restart: unless-stopped
+    command: ["-conf", "/config/Corefile"]
+    volumes:
+      - "${DESKTOP_SUPPORT_DIR}/dns:/config:ro"
+    ports: ["127.0.0.1:5353:53/udp", "127.0.0.1:5353:53/tcp"]
+    networks: [ingress]
+    mem_limit: 128m
+    pids_limit: 64
+    logging: *bounded
+  site:
+    image: nginx:stable-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94
+    restart: unless-stopped
+    volumes:
+      - "./support/site.conf:/etc/nginx/conf.d/default.conf:ro"
+    networks: [ingress]
+    mem_limit: 128m
+    pids_limit: 64
+    logging: *bounded
+networks:
+  ingress: {}
