@@ -17,56 +17,9 @@ if ($Remove) {
     }
     return
 }
-# Pin the exact native PowerShell installation used by the operator.
-$pwsh = [Environment]::ProcessPath
-if (-not $pwsh -or [IO.Path]::GetFileName($pwsh) -ine 'pwsh.exe' -or -not (Test-Path -LiteralPath $pwsh -PathType Leaf)) {
-    throw 'Run maintenance registration from a native PowerShell 7 executable.'
-}
-$dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\operations'
-$path = Join-Path $dir 'maintenance.json'
-$script = Join-Path $PSScriptRoot 'invoke-desktop-maintenance.ps1'
-$credentialScript = Join-Path $PSScriptRoot 'invoke-desktop-credential-maintenance.ps1'
-
-# Use the installed Microsoft PowerShell executable directly. Smart App
-# Control blocks the former locally compiled, unsigned GUI launcher.
-function New-DesktopMaintenanceActions {
-    @{
-        General = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$script`" -Configuration `"$path`""
-        Credential = New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -File `"$credentialScript`""
-    }
-}
-
-if ($UpdateLaunchOnly) {
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Existing maintenance configuration required.' }
-    $existing = @(
-        Get-ScheduledTask -TaskPath '\' -TaskName $task
-        Get-ScheduledTask -TaskPath '\' -TaskName $credentialTask
-    )
-    $expected = @(
-        "-NoProfile -NonInteractive -File `"$script`" -Configuration `"$path`"",
-        "-NoProfile -NonInteractive -File `"$credentialScript`""
-    )
-    $hidden = @($expected | ForEach-Object { $_.Replace('-NonInteractive -File', '-NonInteractive -WindowStyle Hidden -File') })
-    $wrapped = @(
-        "`"$pwsh`" `"$script`" `"$path`"",
-        "`"$pwsh`" `"$credentialScript`""
-    )
-    for ($i = 0; $i -lt $existing.Count; $i++) {
-        $current = @($existing[$i].Actions)
-        if ($current.Count -ne 1) { throw "Unexpected actions for $($existing[$i].TaskName)." }
-        $direct = [IO.Path]::GetFileName($current[0].Execute) -ieq 'pwsh.exe' -and ($current[0].Arguments -ceq $expected[$i] -or $current[0].Arguments -ceq $hidden[$i])
-        $alreadyWrapped = $current[0].Execute -like (Join-Path $dir 'DesktopMaintenanceLauncher-*.exe') -and $current[0].Arguments -ceq $wrapped[$i]
-        if (-not ($direct -or $alreadyWrapped)) { throw "Unexpected existing action for $($existing[$i].TaskName); review before migration." }
-        if ($existing[$i].State -eq 'Running') { throw "Maintenance is running: $($existing[$i].TaskName). Retry after completion." }
-    }
-    $actions = New-DesktopMaintenanceActions
-    # Only replace actions; retain the existing principal, triggers, settings
-    # and protected maintenance configuration.
-    Set-ScheduledTask -TaskPath '\' -TaskName $task -Action $actions.General | Out-Null
-    Set-ScheduledTask -TaskPath '\' -TaskName $credentialTask -Action $actions.Credential | Out-Null
-    Write-Host 'Desktop maintenance actions updated; existing schedules and configuration retained.'
-    return
-}
+if ($UpdateLaunchOnly) { throw 'Windows maintenance launchers are retired. Use the Docker-owned maintenance provisioning procedure.' }
+$legacy=@(Get-ScheduledTask -TaskName 'NuxtLayers-Desktop-*' -ErrorAction SilentlyContinue)
+if ($legacy.Count) { throw 'Retire the legacy Windows tasks using retire-desktop-installation.ps1 -TasksOnly before provisioning.' }
 if (Get-ScheduledTask -TaskName 'NuxtLayers-Desktop-DatabaseBackup' -ErrorAction SilentlyContinue) { throw 'Legacy daily database backup task exists; reconcile and explicitly unregister it before registering unified maintenance.' }
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\operations'
 $null = New-Item -ItemType Directory -Force -Path $dir
@@ -85,15 +38,4 @@ if ($ObjectRepositoryDirectory -or $ObjectPasswordFile -or $AcceptObjectDowntime
 }
 $path = Join-Path $dir 'maintenance.json'
 $config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $path -Encoding utf8
-$actions = New-DesktopMaintenanceActions
-$action = $actions.General
-$user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 3650)
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 4)
-Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-$credentialAction = $actions.Credential
-$credentialTrigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10) -RepetitionDuration (New-TimeSpan -Days 3650)
-$credentialSettings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
-Register-ScheduledTask -TaskName $credentialTask -Action $credentialAction -Trigger $credentialTrigger -Principal $principal -Settings $credentialSettings -Force | Out-Null
-Write-Host 'Local hidden-window maintenance registered. Runs as the logged-on operator without elevating privileges; Docker must be available.'
+Write-Host 'Protected maintenance configuration saved. No Windows scheduled tasks registered.'
