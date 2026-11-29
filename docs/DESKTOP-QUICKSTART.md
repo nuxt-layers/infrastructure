@@ -4,6 +4,8 @@ This is the everyday Windows backend, independently of native Debian/Coolify and
 
 ## One-time provisioning
 
+Run `./scripts/prepare-desktop-dependencies.ps1` to acquire the Apache Jena 6.3.0 archive, verify its repository-pinned Apache SHA-512, resolve the selected image tags to immutable digests and report the exact pgBackRest package version. The selected tags are an implementation candidate, not runtime acceptance; the command refuses unavailable tags and conflicting existing locks. The PostgreSQL 15 and Redis 7 Alpine streams are resolved once to immutable digests. Optional processing images remain separately reviewed inputs. The command does not start services or alter existing data.
+
 Start Docker Desktop and use elevated PowerShell 7. Copy desktop/images.example.json to a protected local location, record reviewed immutable digest references and the Apache Jena distribution SHA-512, and obtain the matching archive. The optional resolve-desktop-image-lock.ps1 resolves reviewed versioned image references to immutable registry digests. Image selections and exact pgBackRest package compatibility are owner acceptance inputs, not guessed values. Preserve a separately recoverable copy of existing data and configuration before approving database recreation.
 
     docker context use desktop-linux

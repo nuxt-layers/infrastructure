@@ -1,0 +1,13 @@
+{
+  "COOLIFY_IMAGE": "ghcr.io/coollabsio/coolify:4.7.9",
+  "COOLIFY_POSTGRES_IMAGE": "postgres:15-alpine",
+  "COOLIFY_REDIS_IMAGE": "redis:7-alpine",
+  "DOCKER_CLI_IMAGE": "docker:28.5.2-cli",
+  "TRAEFIK_IMAGE": "traefik:v3.6.2",
+  "COREDNS_IMAGE": "coredns/coredns:1.13.1",
+  "JAVA_IMAGE": "eclipse-temurin:21.0.13.1_2-jdk-noble",
+  "RESTIC_IMAGE": "restic/restic:0.18.1",
+  "TEMPORAL_ADMIN_IMAGE": "temporalio/admin-tools:1.27.2",
+  "AWS_CLI_IMAGE": "amazon/aws-cli:2.40.0",
+  "JENA_SHA512": "828ac4bc3b377eacbadd888de5558039688a28eb5357fc741c2eb833582447f53455f75857bd1c832114c9d58beb671d581bad84ea5f0f31d3aff74fe805f0ce"
+}
