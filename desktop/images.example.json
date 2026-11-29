@@ -7,5 +7,6 @@
   "COREDNS_IMAGE": "",
   "JAVA_IMAGE": "",
   "JENA_SHA512": "",
-  "RESTIC_IMAGE": ""
+  "RESTIC_IMAGE": "",
+  "AWS_CLI_IMAGE": ""
 }

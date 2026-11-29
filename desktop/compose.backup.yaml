@@ -1,6 +1,8 @@
 # Desktop-only overlay. Never use for Debian/Coolify or production.
 services:
   postgres-app:
+    environment:
+      PGBACKREST_PG1_USER: nuxt_bootstrap
     image: nuxt-layers/desktop-app-backrest:local
     pull_policy: never
     command: ["postgres", "-c", "shared_preload_libraries=pg_textsearch,pg_cron", "-c", "cron.database_name=postgres", "-c", "cron.use_background_workers=on", "-c", "archive_mode=on", "-c", "archive_command=backrest archive-push %p", "-c", "archive_timeout=60s"]
@@ -8,6 +10,8 @@ services:
       - app_backup:/backup
       - "${LOCAL_CONFIG_DIR:?Required}/backrest/app-password:/run/secrets/backrest_password:ro"
   postgres-temporal:
+    environment:
+      PGBACKREST_PG1_USER: temporal_bootstrap
     image: nuxt-layers/desktop-temporal-backrest:local
     pull_policy: never
     command: ["postgres", "-c", "archive_mode=on", "-c", "archive_command=backrest archive-push %p", "-c", "archive_timeout=60s"]
