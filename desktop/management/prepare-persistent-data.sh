@@ -7,6 +7,13 @@ marker="$root/.nuxt-layers-persistent-v1"
 # A Desktop restart can recreate empty mount directories without retaining
 # the original daemon-path marker. Accept only a precise empty scaffold,
 # never unknown data, links or an invalid marker.
+empty_directory() {
+    for child in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+        [ -e "$child" ] || [ -L "$child" ] || continue
+        return 1
+    done
+    return 0
+}
 classify_legacy() {
     test -d /legacy && test ! -L /legacy || return 1
     legacyMarker=/legacy/.nuxt-layers-desktop
@@ -17,20 +24,24 @@ classify_legacy() {
         printf '%s\n' marked
         return
     fi
-    # Enumerate all entries including hidden names. No files or unknown
-    # directories may be present, even below an expected directory.
-    entries=$(find /legacy -mindepth 1 -print) || return 1
-    # Reject names containing newlines (the only permitted names are fixed).
-    invalid=$(find /legacy -mindepth 1 ! -type d -print -quit) || return 1
-    test -z "$invalid" || return 1
-    if [ -n "$entries" ]; then
-        printf '%s\n' "$entries" | while IFS= read -r entry; do
-            case "$entry" in
-              /legacy/ssh|/legacy/ssh/keys|/legacy/ssh/mux|/legacy/applications|/legacy/databases|/legacy/services|/legacy/backups|/legacy/images) ;;
-              *) exit 1;;
-            esac
-        done || return 1
-    fi
+    # Globs preserve exact path bytes (including newline-bearing names).
+    # Include hidden entries and dangling links.
+    for entry in /legacy/* /legacy/.[!.]* /legacy/..?*; do
+        [ -e "$entry" ] || [ -L "$entry" ] || continue
+        [ -d "$entry" ] && [ ! -L "$entry" ] || return 1
+        case "$entry" in
+          /legacy/ssh)
+            for sub in "$entry"/* "$entry"/.[!.]* "$entry"/..?*; do
+                [ -e "$sub" ] || [ -L "$sub" ] || continue
+                case "$sub" in /legacy/ssh/keys|/legacy/ssh/mux) ;; *) return 1;; esac
+                [ -d "$sub" ] && [ ! -L "$sub" ] || return 1
+                empty_directory "$sub" || return 1
+            done;;
+          /legacy/applications|/legacy/databases|/legacy/services|/legacy/backups|/legacy/images)
+            empty_directory "$entry" || return 1;;
+          *) return 1;;
+        esac
+    done
     printf '%s\n' empty-scaffold
 }
 if [ "${1:-}" = --classify-only ]; then
@@ -38,7 +49,7 @@ if [ "${1:-}" = --classify-only ]; then
     exit 0
 fi
 if [ ! -f "$marker" ]; then
-    test -z "$(ls -A "$root")" && test -z "$(ls -A "$backup")" || { echo 'Partial or foreign persistent management volume; reconcile explicitly.' >&2; exit 1; }
+    empty_directory "$root" && empty_directory "$backup" || { echo 'Partial or foreign persistent management volume; reconcile explicitly.' >&2; exit 1; }
     if [ -d /legacy ]; then
         legacyKind=$(classify_legacy) || { echo 'Legacy Coolify state is not a known empty scaffold or valid marked source.' >&2; exit 1; }
         if [ "$legacyKind" = marked ]; then
