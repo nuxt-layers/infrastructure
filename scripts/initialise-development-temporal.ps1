@@ -10,6 +10,9 @@ $recoveryFile = Join-Path $ConfigDirectory 'database-recovery.env'
 if (Test-Path -LiteralPath $recoveryFile) {
     $compose += @('--env-file',$recoveryFile,'-f',(Join-Path $root 'desktop/compose.database-backup.yaml'))
 }
+$securityFile = Join-Path $ConfigDirectory 'temporal-security.env'
+$security = Test-Path -LiteralPath $securityFile
+if ($security) { $compose += @('--env-file',$securityFile,'-f',(Join-Path $root 'desktop/compose.temporal-security.yaml')) }
 function Sql([string]$Database,[string]$Query) {
     (& docker @compose exec -T postgres-temporal psql -X -At -v ON_ERROR_STOP=1 -U temporal_bootstrap -d $Database -c $Query | Out-String).Trim()
 }
@@ -30,6 +33,10 @@ try {
     }
     if ((Sql temporal 'SELECT curr_version FROM schema_version') -ne '1.16' -or (Sql temporal_visibility 'SELECT curr_version FROM schema_version') -ne '1.9' -or (Sql postgres "SELECT NOT rolcanlogin FROM pg_roles WHERE rolname='temporal_migration'") -ne 't' -or (Sql temporal "SELECT NOT has_table_privilege('temporal_execution','schema_version','UPDATE')") -ne 't' -or (Sql temporal_visibility "SELECT NOT has_table_privilege('temporal_visibility_runtime','schema_version','UPDATE')") -ne 't') { throw 'Temporal schema/role verification failed.' }
     if (-not (Test-Path $marker)) { New-Item -ItemType File -Path $marker | Out-Null }
+    if ($security) {
+        & (Join-Path $PSScriptRoot 'invoke-desktop-temporal-admin.ps1') -Namespace default
+        return
+    }
     $ready = $false
     for ($attempt=0; $attempt -lt 30; $attempt++) {
         try {

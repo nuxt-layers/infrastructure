@@ -1,7 +1,7 @@
 #Requires -Version 7
 #Requires -RunAsAdministrator
 [CmdletBinding()]
-param([switch]$AcceptLocalResidualRisk,[switch]$ActivateDatabaseRecovery)
+param([switch]$AcceptLocalResidualRisk,[switch]$ActivateDatabaseRecovery,[switch]$ActivateTemporalSecurity)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 & (Join-Path $PSScriptRoot 'setup-local-windows.ps1')
@@ -46,9 +46,22 @@ foreach ($name in @('PGBACKREST_VERSION','APP_BACKUP_SECRET','TEMPORAL_BACKUP_SE
 if ($recovery) {
     $compose += @('--env-file',$recoveryFile,'-f',(Join-Path $root 'desktop/compose.database-backup.yaml'))
 }
+$securityFile = Join-Path $dir 'temporal-security.env'
+$securityMarker = Join-Path $dir 'state/temporal-security-enabled'
+$security = Test-Path -LiteralPath $securityFile
+if ((Test-Path $securityMarker) -and -not $security) { throw 'Temporal security configuration missing; refusing plaintext fallback.' }
+if ($security -and -not $ActivateTemporalSecurity -and -not (Test-Path $securityMarker)) { throw 'Explicit Temporal security activation required.' }
+if ($ActivateTemporalSecurity -and -not $security) { throw 'Prepare Temporal security first.' }
+foreach ($name in @('DESKTOP_TEMPORAL_PUBLIC_DIR','DESKTOP_TEMPORAL_SERVER_DIR')) {
+    if (Test-Path "Env:$name") { throw "Unset $name before provisioning." }
+}
+if ($security) {
+    $compose += @('--env-file',$securityFile,'-f',(Join-Path $root 'desktop/compose.temporal-security.yaml'))
+}
 # Validate rendered bindings without displaying interpolated credentials.
 $rendered = (Invoke-Docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
 $expected = @{ 'postgres-app'=@(5432); 'postgres-temporal'=@(); temporal=@(7233); seaweedfs=@(8333); mailpit=@(1025,8025) }
+if ($security) { $expected.jwks = @() }
 if (Compare-Object @($expected.Keys | Sort-Object) @($rendered.services.Keys | Sort-Object)) { throw 'Unexpected service set.' }
 if (-not $rendered.networks.persistence.internal) { throw 'Temporal persistence network must be internal.' }
 foreach ($name in $expected.Keys) {
@@ -59,7 +72,7 @@ foreach ($name in $expected.Keys) {
         if ($p.host_ip -ne '127.0.0.1' -or $p.protocol -ne 'tcp' -or "$($p.target)" -ne "$($p.published)") { throw "Unsafe binding: $name" }
     }
     if ($ports.Count -ne $expected[$name].Count -or ($ports.Count -and (Compare-Object @($ports.target | Sort-Object) @($expected[$name] | Sort-Object)))) { throw "Unexpected ports: $name" }
-    if ($name -ne 'postgres-app' -and -not ($recovery -and $name -eq 'postgres-temporal') -and $service.image -notmatch '@sha256:[a-f0-9]{64} { throw "Unpinned image: $name" }
+    if ($name -ne 'postgres-app' -and -not ($recovery -and $name -eq 'postgres-temporal') -and $service.image -notmatch '@sha256:[a-f0-9]{64}$') { throw "Unpinned image: $name" }
 }
 if ($recovery) {
     foreach ($name in @('postgres-app','postgres-temporal')) {
@@ -98,20 +111,10 @@ if ($recovery) {
     }
     Invoke-Docker @compose up -d --wait postgres-app postgres-temporal
 }
-Invoke-Docker @compose up -d temporal seaweedfs mailpit
-& (Join-Path $PSScriptRoot 'initialise-development-temporal.ps1') -ConfigDirectory $dir
-& (Join-Path $PSScriptRoot 'verify-development.ps1')
-Invoke-Docker @compose ps
-Write-Host 'Development containers started. Verify frontend and consumer readiness; no production acceptance claimed.'
-) { throw "Unpinned image: $name" }
+if ($security) {
+    if (-not (Test-Path $securityMarker)) { New-Item -ItemType File -Path $securityMarker | Out-Null }
+    Invoke-Docker @compose up -d --wait jwks
 }
-Remove-Variable rendered
-# Do not silently replace existing image or data; explicit rebuild is separate.
-$imageIds = @(docker image ls --filter 'reference=nuxt-layers/postgres-extended:pg18-dev' --format '{{.ID}}')
-if (-not $imageIds.Count) { Invoke-Docker build -t nuxt-layers/postgres-extended:pg18-dev (Join-Path $root 'postgres') }
-& (Join-Path $PSScriptRoot 'verify-development.ps1') -PolicyOnly
-if ((Test-Path (Join-Path $dir 'state/temporal-ready')) -and 'nuxt-layers-development_temporal_data' -notin $existingVolumes) { throw 'Temporal marker exists without its data volume; reconcile before startup.' }
-Invoke-Docker @compose up -d --wait postgres-app postgres-temporal
 Invoke-Docker @compose up -d temporal seaweedfs mailpit
 & (Join-Path $PSScriptRoot 'initialise-development-temporal.ps1') -ConfigDirectory $dir
 & (Join-Path $PSScriptRoot 'verify-development.ps1')

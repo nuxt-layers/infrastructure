@@ -1,12 +1,12 @@
 using namespace System.Security.Cryptography
 using namespace System.Security.Cryptography.X509Certificates
-param([Parameter(Mandatory)][string]$Directory)
+param([Parameter(Mandatory)][string]$Directory,[ValidateRange(1,365)][int]$ValidityDays=1)
 $ErrorActionPreference = 'Stop'
 $server = New-Item -ItemType Directory -Path (Join-Path $Directory 'server')
 $client = New-Item -ItemType Directory -Path (Join-Path $Directory 'client')
 $null = New-Item -ItemType Directory -Path (Join-Path $Directory 'public')
 $now = [DateTimeOffset]::UtcNow.AddMinutes(-5)
-$end = $now.AddDays(1)
+$end = $now.AddDays($ValidityDays)
 function New-Authority([string]$Name) {
     $key = [RSA]::Create(3072)
     $req = [CertificateRequest]::new("CN=$Name",$key,[HashAlgorithmName]::SHA256,[RSASignaturePadding]::Pkcs1)
