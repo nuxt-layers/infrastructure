@@ -1,0 +1,6 @@
+{
+  "COOLIFY_IMAGE": "",
+  "COOLIFY_POSTGRES_IMAGE": "",
+  "COOLIFY_REDIS_IMAGE": "",
+  "DOCKER_CLI_IMAGE": ""
+}
