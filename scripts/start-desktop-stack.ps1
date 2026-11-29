@@ -11,6 +11,7 @@ param([Parameter(Mandatory)][string]$ImageLock,
       [switch]$AcceptObjectDowntime,[ValidateRange(0,23)][int]$ObjectBackupHour=3)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+if (@(Get-ScheduledTask -TaskName 'NuxtLayers-Desktop-*' -ErrorAction SilentlyContinue).Count) { throw 'Retire legacy Windows maintenance tasks before provisioning.' }
 if (-not $AcceptLocalResidualRisk -or -not $AcceptManagementAuthority) { throw 'Both explicit local risk acknowledgements are required.' }
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:COMPOSE_FILE -or $env:COMPOSE_PROJECT_NAME -or $env:COMPOSE_PROFILES -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Unmodified Docker Desktop Linux engine required.' }
 $lockPath = (Resolve-Path -LiteralPath $ImageLock).Path
@@ -84,12 +85,14 @@ if ($ObjectRepositoryDirectory -or $ObjectPasswordFile -or $AcceptObjectDowntime
     }
 }
 & (Join-Path $PSScriptRoot 'register-desktop-maintenance.ps1') @maintenance
+& (Join-Path $PSScriptRoot 'start-desktop-token-maintenance.ps1')
+& (Join-Path $PSScriptRoot 'start-desktop-file-maintenance.ps1')
 & (Join-Path $PSScriptRoot 'verify-development.ps1')
 & (Join-Path $PSScriptRoot 'verify-desktop-support.ps1')
 & (Join-Path $PSScriptRoot 'get-desktop-status.ps1')
-Write-Host 'Persistent Desktop services and maintenance provisioned. Restart policies retain existing services when Docker Desktop restarts.'
+Write-Host 'Persistent Desktop services and Docker-owned credential/file maintenance provisioned. No Windows tasks registered.'
 $registrationPath=Join-Path $base 'management/registration.json'
 if (-not (Test-Path $registrationPath) -or -not (Get-Content -LiteralPath $registrationPath -Raw | ConvertFrom-Json).probeVerifiedAt) { Write-Warning 'Complete Coolify onboarding, management registration and deployment probe.' }
-if (-not $maintenance.FileSourceDirectory) { Write-Warning 'Restic scheduling is not configured: supply a protected independent repository and consistent export.' }
-if (-not $maintenance.ObjectRepositoryDirectory) { Write-Warning 'Consistent object backup not configured: supply repository, password and downtime approval.' }
+if (-not $maintenance.FileSourceDirectory) { Write-Warning 'File backup scheduling is not configured: supply a protected independent repository and consistent export.' }
+Write-Warning 'Database backup, consistent object snapshots, restart-intent recovery and ingress renewal require explicit operator execution in this development baseline; automated lifecycle migration is incomplete.'
 Write-Host 'Owner protocol, deployment, cross-scope and independent recovery acceptance remain required.'
