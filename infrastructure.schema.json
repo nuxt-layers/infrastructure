@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Infrastructure environment discovery catalogue v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "classification",
+    "authority",
+    "architecture",
+    "environments",
+    "policy"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "classification": {
+      "const": "infrastructure"
+    },
+    "authority": {
+      "const": "CONTRACT.md"
+    },
+    "architecture": {
+      "type": "string",
+      "format": "uri"
+    },
+    "environments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]+$"
+          },
+          "status": {
+            "enum": [
+              "declared",
+              "not-catalogued"
+            ]
+          },
+          "manifest": {
+            "$ref": "#/$defs/path"
+          },
+          "schema": {
+            "$ref": "#/$defs/path"
+          },
+          "acceptanceRegister": {
+            "$ref": "#/$defs/path"
+          },
+          "verifier": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "declared"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "manifest",
+                "schema",
+                "acceptanceRegister",
+                "verifier"
+              ]
+            },
+            "else": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "manifest"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "schema"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "acceptanceRegister"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "verifier"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "readiness",
+        "composition",
+        "secrets"
+      ],
+      "properties": {
+        "readiness": {
+          "type": "string",
+          "minLength": 1
+        },
+        "composition": {
+          "type": "string",
+          "minLength": 1
+        },
+        "secrets": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[a-zA-Z0-9_./-]+$"
+    }
+  }
+}

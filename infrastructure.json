@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "classification": "infrastructure",
+  "authority": "CONTRACT.md",
+  "architecture": "https://github.com/nuxt-layers/architecture/blob/master/docs/infrastructure/infrastructure/infrastructure-record.md",
+  "environments": [
+    {
+      "id": "docker-desktop-development",
+      "status": "declared",
+      "manifest": "desktop/contracts/infrastructure-consumer.json",
+      "schema": "desktop/contracts/infrastructure-consumer.schema.json",
+      "acceptanceRegister": "desktop/contracts/deferred-acceptance.json",
+      "verifier": "scripts/verify-desktop-consumer-contract.ps1"
+    },
+    {
+      "id": "debian-coolify-local",
+      "status": "not-catalogued"
+    },
+    {
+      "id": "hetzner-coolify-production",
+      "status": "not-catalogued"
+    }
+  ],
+  "policy": {
+    "readiness": "Declared resources are not operational acceptance. Missing or stale evidence is unknown.",
+    "composition": "Host supplies scoped connections through provider-neutral ports. Artefacts do not provision infrastructure.",
+    "secrets": "No live credentials, private keys or secret values in this catalogue."
+  }
+}
