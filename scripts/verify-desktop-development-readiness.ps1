@@ -24,8 +24,9 @@ if ($Operation -eq 'VerifyStopped') {
     $running=@(Get-Process | Where-Object ProcessName -match '^(Docker Desktop|com\.docker\.backend|com\.docker\.build|docker-agent|vpnkit)$')
     if ($running.Count) { throw 'Docker Desktop application/backend processes remain running.' }
     # Query only; never terminate processes or shut down other WSL workloads.
-    $wsl=((& wsl.exe --list --running --quiet) | Out-String).Replace([string][char]0,'')
-    if ($wsl -match '(?im)^\s*docker-desktop(?:-data)?\s*$') { throw 'Docker WSL distribution is still running.' }
+    $wsl=((& wsl.exe --list --verbose) | Out-String).Replace([string][char]0,'')
+    $dockerDistros=@($wsl -split '\r?\n' | Where-Object { $_ -match '^\s*\*?\s*docker-desktop(?:-data)?\s+' })
+    if (-not $dockerDistros.Count -or @($dockerDistros | Where-Object { $_ -notmatch '^\s*\*?\s*docker-desktop(?:-data)?\s+Stopped\s+\d+\s*$' }).Count) { throw 'Docker WSL shutdown not established; inspect wsl --list --verbose.' }
     $PSNativeCommandUseErrorActionPreference=$false
     docker --context desktop-linux info --format '{{.ServerVersion}}' 2>$null | Out-Null
     if ($LASTEXITCODE -eq 0) { throw 'Docker engine still responds.' }
@@ -66,6 +67,7 @@ function Snapshot {
     @{containers=$containers;volumes=$volumes;fingerprint=$fingerprint;probe=$probe}
 }
 if ($Operation -eq 'Capture') {
+    & (Join-Path $PSScriptRoot 'verify-desktop-consumer-contract.ps1')
     & (Join-Path $PSScriptRoot 'verify-development.ps1')
     & (Join-Path $PSScriptRoot 'verify-desktop-support.ps1')
     $record=@{phase='captured';capturedAt=[datetimeoffset]::UtcNow.ToString('o');before=(Snapshot)}
@@ -125,6 +127,10 @@ if ($Operation -eq 'VerifyRestarted') {
     }
     return
 }
+# Remove only previous local certificate acceptance evidence before rerun.
+# A failed rerun must not leave a stale PASS as the latest record.
+if (Test-Path -LiteralPath $certificateRecord) { Remove-Item -LiteralPath $certificateRecord -Force }
+& (Join-Path $PSScriptRoot 'verify-desktop-consumer-contract.ps1')
 # Certificates: network-disabled Temporal staging and a separate internal
 # Traefik fixture network with no published ports or live provider mounts.
 $image=(Get-Content -LiteralPath (Join-Path $operations 'temporal-maintenance/image.txt') -Raw).Trim()
