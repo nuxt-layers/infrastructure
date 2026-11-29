@@ -7,6 +7,7 @@ $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 $operations=Join-Path $base 'operations'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $recordPath=Join-Path $operations 'development-readiness-lifecycle.json'
+$certificateRecord=Join-Path $operations 'development-readiness-certificates.json'
 if (-not (Test-Path -LiteralPath $operations -PathType Container)) { throw 'Existing protected Desktop installation required.' }
 function Save-Record($Record) {
     [IO.File]::WriteAllText("$recordPath.next",($Record | ConvertTo-Json -Depth 12))
@@ -96,8 +97,14 @@ if ($Operation -eq 'VerifyRestarted') {
             $token=Get-Content -LiteralPath (Join-Path $operations 'temporal-maintenance/status.json') -Raw | ConvertFrom-Json
             $ingress=Get-Content -LiteralPath (Join-Path $operations 'ingress-maintenance/status.json') -Raw | ConvertFrom-Json
             $object=Get-Content -LiteralPath (Join-Path $base 'development/object-control/status.json') -Raw | ConvertFrom-Json
-            $new=@($monitor,$token,$ingress,$object | Where-Object { [datetimeoffset]$_.observedAt -ge [datetimeoffset]$record.stoppedAt })
-            if ($new.Count -eq 4 -and $monitor.outcome -eq 'observed-not-full-readiness' -and $token.state -eq 'observed' -and $ingress.state -eq 'desired-written-not-protocol-verified') { $fresh=$true;break }
+            $observations=@($monitor,$token,$ingress,$object)
+            foreach ($service in @('postgres-app','postgres-temporal')) {
+                $id=Find-Container 'nuxt-layers-development' $service
+                $observations+=@(docker exec -u postgres $id cat /backup/.nuxt-layers-maintenance.json | ConvertFrom-Json)
+            }
+            if ($config.fileBackup) { $observations+=@(Get-Content -LiteralPath (Join-Path $operations 'file-maintenance/status.json') -Raw | ConvertFrom-Json) }
+            $new=@($observations | Where-Object { [datetimeoffset]$_.observedAt -ge [datetimeoffset]$record.stoppedAt -and [datetimeoffset]$_.observedAt -le [datetimeoffset]::UtcNow.AddMinutes(1) })
+            if ($new.Count -eq $observations.Count -and $monitor.outcome -eq 'observed-not-full-readiness' -and $token.state -eq 'observed' -and $ingress.state -eq 'desired-written-not-protocol-verified') { $fresh=$true;break }
         } catch {}
         Start-Sleep -Seconds 2
     }
@@ -110,6 +117,12 @@ if ($Operation -eq 'VerifyRestarted') {
     $record.after=$after
     Save-Record $record
     Write-Host 'PASS: same scoped containers restarted without reprovisioning; persistent Coolify volumes, probe and SSH identity survived; fresh Docker-owned maintenance evidence. Full installation acceptance remains deferred.'
+    if (Test-Path -LiteralPath $certificateRecord -PathType Leaf) {
+        $evidence=Get-Content -LiteralPath $certificateRecord -Raw | ConvertFrom-Json
+        if ($evidence.temporalRotationStaging -eq 'PASS' -and $evidence.isolatedIngressHotReload -eq 'PASS') {
+            Write-Host 'Development-readiness lifecycle and certificate evidence recorded for owner review. See the deferred acceptance register.'
+        }
+    }
     return
 }
 # Certificates: network-disabled Temporal staging and a separate internal
@@ -150,7 +163,7 @@ try {
         $leaf=$manifest.routes[0].certificate
         if ($leaf -notmatch '^cert-[a-f0-9]{32}$') { throw 'Invalid synthetic leaf reference.' }
         $cert=[Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem([IO.File]::ReadAllText((Join-Path $dir "certificates/$leaf.crt")))
-        try { $thumb=$cert.Thumbprint } finally { $cert.Dispose() }
+        try { $thumb=$cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) } finally { $cert.Dispose() }
         docker run @common --network $network --mount (Bind (Join-Path $dir 'authority/ca.crt') '/trust/ca.crt') --mount (Bind (Join-Path $root 'desktop/maintenance/acceptance-ingress-probe.ps1') '/worker/probe.ps1') -e "EXPECTED_LEAF=$thumb" --entrypoint pwsh $image -NoLogo -NoProfile -NonInteractive -File /worker/probe.ps1 | Out-Host
         $thumb
     }
@@ -167,4 +180,7 @@ try {
     if ($network -match '^[a-f0-9]{64}$') { docker network rm $network | Out-Null }
     Remove-Item -LiteralPath $dir -Recurse -Force
 }
+$evidence=@{observedAt=[datetimeoffset]::UtcNow.ToString('o');temporalRotationStaging='PASS';isolatedIngressHotReload='PASS'}
+[IO.File]::WriteAllText("$certificateRecord.next",($evidence | ConvertTo-Json))
+[IO.File]::Move("$certificateRecord.next",$certificateRecord,$true)
 Write-Host 'Certificate development acceptance passed. Live consumer reconnection and live route hot reload remain integration gates.'
