@@ -16,12 +16,12 @@ provider() {
     ids=$(docker ps -aq --no-trunc --filter label=com.docker.compose.project=nuxt-layers-development --filter label=com.docker.compose.service=seaweedfs) || return 1
     printf '%s' "$ids" | grep -Eq '^[a-f0-9]{64}$' || return 1
     docker inspect "$ids" | jq -e --arg volume "$volume" '
-      length==1 and .[0] as $c |
+      length==1 and (.[0] as $c |
       ($c.Config.Labels["com.docker.compose.project"]=="nuxt-layers-development") and
       ($c.Config.Labels["com.docker.compose.service"]=="seaweedfs") and
       ($c.Config.Image|test("^chrislusf/seaweedfs:[a-zA-Z0-9._-]+@sha256:[a-f0-9]{64}$")) and
       ($c.HostConfig.RestartPolicy.Name=="unless-stopped") and
-      ([$c.Mounts[]|select(.Destination=="/data" and .Type=="volume" and .Name==$volume and .RW)]|length==1)' >/dev/null || return 1
+      ([$c.Mounts[]|select(.Destination=="/data" and .Type=="volume" and .Name==$volume and .RW)]|length==1))' >/dev/null || return 1
     printf '%s\n' "$ids"
 }
 release() {
@@ -53,7 +53,9 @@ recover() {
     # No other consumer may still hold the cold volume during restart.
     others=$(docker ps -q --filter "volume=$volume") || return 1
     running=$(docker inspect --format '{{.State.Running}}' "$id") || return 1
-    if [ "$running" != true ]; then
+    if [ "$running" = true ]; then
+        [ "$others" = "$(printf '%s' "$id" | cut -c1-12)" ] || return 1
+    else
         [ -z "$others" ] || return 1
         docker start "$id" >/dev/null || return 1
     fi
@@ -95,13 +97,13 @@ snapshot() {
     ok=0
     if docker stop --time 90 "$id" >/dev/null &&
        docker inspect "$id" | jq -e '.[0].State | (.Running|not) and (.OOMKilled|not) and .ExitCode==0' >/dev/null &&
-       [ -z "$(docker ps -q --filter "volume=$volume")" ]; then
+       others=$(docker ps -q --filter "volume=$volume") && [ -z "$others" ]; then
         # Use the daemon-visible path of this management host's protected
         # object-control bind, discovered from the actual container.
         if docker run --rm --pull never --name "$child" --label nuxt-layers.scope=desktop-object-snapshot --label "nuxt-layers.object-provider=$id" \
           --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp --memory 768m --cpus 1 --pids-limit 128 -e HOME=/tmp -e RESTIC_CACHE_DIR=/tmp/cache \
           --mount "type=bind,src=$repo,dst=/backup" --mount "type=bind,src=$password,dst=/run/backup-password,readonly" \
-          --mount "type=volume,src=$volume,dst=/objects,readonly" --mount "type=bind,src=$controlSource/$stage,dst=/metadata,readonly" \
+          --cap-add DAC_READ_SEARCH --mount "type=volume,src=$volume,dst=/objects,readonly" --mount "type=bind,src=$controlSource/$stage,dst=/metadata,readonly" \
           "$restic" --password-file /run/backup-password -r /backup backup --tag desktop-seaweedfs-v1 /objects /metadata >/dev/null 2>&1; then ok=1; fi
     fi
     if ! recover; then publish restart-recovery-required; return 1; fi
@@ -164,7 +166,9 @@ cycle() {
 # A single process is started by the management container entrypoint.
 # A daemon shutdown may interrupt the current child; the durable intent
 # is always reconciled before any new backup on the next start.
-while :; do
-    cycle
-    sleep 60
-done
+if [ "${1:-}" != --source-only ]; then
+    while :; do
+        cycle
+        sleep 60
+    done
+fi
