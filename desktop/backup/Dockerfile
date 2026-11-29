@@ -6,6 +6,7 @@ RUN test -n "$PGBACKREST_VERSION" && apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY pgbackrest.conf /etc/pgbackrest/pgbackrest.conf
 COPY backrest entrypoint /usr/local/bin/
-RUN chmod 755 /usr/local/bin/backrest /usr/local/bin/entrypoint
+RUN chmod 755 /usr/local/bin/backrest /usr/local/bin/entrypoint \
+    && ln -s /usr/local/bin/backrest /usr/local/bin/pgbackrest-local
 ENTRYPOINT ["/usr/local/bin/entrypoint"]
 CMD ["postgres"]

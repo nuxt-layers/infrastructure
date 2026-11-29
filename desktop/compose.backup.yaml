@@ -5,7 +5,7 @@ services:
       PGBACKREST_PG1_USER: nuxt_bootstrap
     image: nuxt-layers/desktop-app-backrest:local
     pull_policy: never
-    command: ["postgres", "-c", "shared_preload_libraries=pg_textsearch,pg_cron", "-c", "cron.database_name=postgres", "-c", "cron.use_background_workers=on", "-c", "archive_mode=on", "-c", "archive_command=backrest archive-push %p", "-c", "archive_timeout=60s"]
+    command: ["postgres", "-c", "shared_preload_libraries=pg_textsearch,pg_cron", "-c", "cron.database_name=postgres", "-c", "cron.use_background_workers=on", "-c", "archive_mode=on", "-c", "archive_command=pgbackrest-local archive-push %p", "-c", "archive_timeout=60s"]
     volumes:
       - app_backup:/backup
       - "${LOCAL_CONFIG_DIR:?Required}/backrest/app-password:/run/secrets/backrest_password:ro"
@@ -14,7 +14,7 @@ services:
       PGBACKREST_PG1_USER: temporal_bootstrap
     image: nuxt-layers/desktop-temporal-backrest:local
     pull_policy: never
-    command: ["postgres", "-c", "archive_mode=on", "-c", "archive_command=backrest archive-push %p", "-c", "archive_timeout=60s"]
+    command: ["postgres", "-c", "archive_mode=on", "-c", "archive_command=pgbackrest-local archive-push %p", "-c", "archive_timeout=60s"]
     volumes:
       - temporal_backup:/backup
       - "${LOCAL_CONFIG_DIR:?Required}/backrest/temporal-password:/run/secrets/backrest_password:ro"

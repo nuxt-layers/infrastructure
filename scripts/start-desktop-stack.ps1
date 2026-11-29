@@ -34,6 +34,11 @@ if (-not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
 if (-not (Test-Path $ontology) -and -not $JenaArchive) { throw 'Initial ontology preparation requires the reviewed JenaArchive.' }
 if ([bool]$CoolifyApiToken -ne [bool]$ExpectedManagementFingerprint) { throw 'Supply both the Coolify API token and verified management host fingerprint, or neither.' }
 if (($FileSourceDirectory -or $FileRepositoryDirectory -or $FilePasswordFile) -and -not ($FileSourceDirectory -and $FileRepositoryDirectory -and $FilePasswordFile)) { throw 'Supply all three consistent-export restic paths or none.' }
+# Resume an interrupted backup integration before ordinary startup can recreate
+# databases with an outdated archive wrapper. Preserve existing volumes and secrets.
+if ((Test-Path (Join-Path $backup 'enabled')) -and -not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
+    & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -AcceptDatabaseRestart
+}
 & (Join-Path $PSScriptRoot 'start-development.ps1') -AcceptLocalResidualRisk -ImageLock $lockPath
 if (-not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
     & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -AcceptDatabaseRestart
