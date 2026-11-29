@@ -8,8 +8,17 @@ $project = 'nuxt-layers-development'
 $expected = @{ 'postgres-app'=@('5432/tcp'); 'postgres-temporal'=@(); temporal=@('7233/tcp'); seaweedfs=@('8333/tcp'); mailpit=@('1025/tcp','8025/tcp') }
 if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/enabled')) { $expected.jwks = @() }
 $seen = @{}
+$desktopProjects=@($project,'nuxt-layers-management','nuxt-layers-support','nuxt-layers-maintenance')
+$foreignExposures=0
 foreach ($id in @(docker ps -aq)) {
     $c = (docker inspect --format '{"project":{{json (index .Config.Labels "com.docker.compose.project")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"host":{{json .HostConfig.NetworkMode}},"ports":{{json .HostConfig.PortBindings}},"all":{{json .HostConfig.PublishAllPorts}},"privileged":{{json .HostConfig.Privileged}},"running":{{json .State.Running}},"restart":{{json .HostConfig.RestartPolicy.Name}}}' $id | Out-String) | ConvertFrom-Json -AsHashtable
+    # Separate unrelated Docker applications from this installation's policy.
+    # Do not modify or claim assurance over their bindings. Protected
+    # infrastructure listener checks below still apply across the host.
+    if ($c.project -notin $desktopProjects) {
+        if ($c.running -and ($c.host -eq 'host' -or $c.all -or $c.privileged -or @($c.ports.Values | ForEach-Object { $_ } | Where-Object { $_ -and $_.HostIp -notin @('127.0.0.1','::1') }).Count)) { $foreignExposures++ }
+        continue
+    }
     if ($c.host -eq 'host' -or $c.all -or $c.privileged) { throw "Unsafe Desktop container configuration: $id" }
     foreach ($key in $c.ports.Keys) {
         foreach ($binding in $c.ports[$key]) {
@@ -32,7 +41,8 @@ $ports = @(5432,7233,8333,1025,8025,2375,2376)
 foreach ($listener in @(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in $ports })) {
     if ($listener.LocalPort -in @(2375,2376) -or $listener.LocalAddress -notin @('127.0.0.1','::1')) { throw "Unexpected Windows listener: $($listener.LocalAddress):$($listener.LocalPort)" }
 }
-Write-Host 'PASS: Desktop container and Windows TCP listener policy.'
+Write-Host 'PASS: scoped infrastructure container and Windows TCP listener policy.'
+if ($foreignExposures) { Write-Warning "$foreignExposures unrelated running container(s) have broad bindings or privileges; whole-host isolation is not established. No changes made to them." }
 if ($PolicyOnly) { return }
 foreach ($name in $expected.Keys) {
     if (-not $seen.ContainsKey($name) -or -not $seen[$name].running) { throw "Service not running: $name" }
