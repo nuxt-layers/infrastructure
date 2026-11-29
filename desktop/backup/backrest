@@ -3,4 +3,12 @@ set -eu
 PGBACKREST_REPO1_CIPHER_PASS="$(cat /run/secrets/backrest_password)"
 test -n "$PGBACKREST_REPO1_CIPHER_PASS"
 export PGBACKREST_REPO1_CIPHER_PASS
-exec pgbackrest --stanza=desktop "$@"
+if [ "${DESKTOP_BACKUP_SCHEDULER:-0}" = 1 ] && [ "$#" = 2 ] && [ "$1" = --type=full ] && [ "$2" = backup ]; then
+    pgbackrest --stanza=desktop "$@"
+    umask 077
+    temporary=$(mktemp /backup/.nuxt-layers-full-backup.XXXXXX)
+    date +%s > "$temporary"
+    mv -f "$temporary" /backup/.nuxt-layers-full-backup.epoch
+else
+    exec pgbackrest --stanza=desktop "$@"
+fi
