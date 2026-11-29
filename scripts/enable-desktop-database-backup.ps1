@@ -58,9 +58,12 @@ try {
         'nuxt-layers/desktop-temporal-backrest:local'='postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35'
     }
     foreach ($tag in $images.Keys) {
-        if (-not @(docker image ls --filter "reference=$tag" --format '{{.ID}}').Count) {
+        if (-not (Test-Path (Join-Path $backup 'initial-backup-completed')) -or -not @(docker image ls --filter "reference=$tag" --format '{{.ID}}').Count) {
             docker build --build-arg "POSTGRES_BASE=$($images[$tag])" --build-arg "PGBACKREST_VERSION=$PgBackRestVersion" -t $tag (Join-Path $root 'desktop/backup')
         }
+    }
+    if (Test-Path (Join-Path $dir 'temporal-security/enabled')) {
+        $overlay += @('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml'))
     }
     # The intent marker prevents ordinary startup reverting either database to a non-archiving image.
     Set-Content -LiteralPath (Join-Path $backup 'enabled') -Value 'desktop-v1' -NoNewline
