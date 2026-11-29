@@ -22,6 +22,10 @@ if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw 'Provision s
 $guardPath=Join-Path $dir 'routes-write.guard'
 $guard=[IO.File]::Open($guardPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
 try {
+    $owner=if ($WorkerDirectory) { 'worker' } else { 'host' }
+    $bytes=[Text.Encoding]::UTF8.GetBytes($owner)
+    $guard.Write($bytes,0,$bytes.Length)
+    $guard.Flush($true)
     $caDir = Join-Path $dir 'authority'
     $certDir = Join-Path $dir 'certificates'
     $manifest = Join-Path $dir 'routes.json'
