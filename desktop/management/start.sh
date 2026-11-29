@@ -11,4 +11,10 @@ mkdir -p /run/sshd /host-keys
 if [ ! -f /host-keys/ssh_host_ed25519_key ]; then
   ssh-keygen -q -t ed25519 -N '' -f /host-keys/ssh_host_ed25519_key
 fi
+test -d /object-control
+test -d /monitor
+test "$(cat /data/coolify/.nuxt-layers-persistent-v1)" = nuxt-layers-desktop-persistent-v1
+test "$(cat /data/coolify/backups/.nuxt-layers-persistent-v1)" = nuxt-layers-desktop-persistent-v1
+/usr/local/bin/object-maintenance.sh &
+/usr/local/bin/monitor.sh &
 exec /usr/sbin/sshd -D -e -h /host-keys/ssh_host_ed25519_key -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o PermitRootLogin=prohibit-password -o AllowTcpForwarding=no -o AllowAgentForwarding=no -o X11Forwarding=no -o PermitTunnel=no -o AllowUsers=root
