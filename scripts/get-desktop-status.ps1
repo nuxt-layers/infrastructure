@@ -1,0 +1,21 @@
+#Requires -Version 7
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
+$expected = @{
+ 'nuxt-layers-development'=@('postgres-app','postgres-temporal','temporal','seaweedfs','mailpit')
+ 'nuxt-layers-management'=@('coolify','postgres','redis','management-host')
+ 'nuxt-layers-support'=@('proxy','dns','site')
+}
+$result = foreach ($project in $expected.Keys) {
+    foreach ($service in $expected[$project]) {
+        $ids = @(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$service")
+        $state = 'unknown'
+        if ($ids.Count -eq 1) {
+            $s = (docker inspect --format '{{json .State}}' $ids[0]) | ConvertFrom-Json
+            $state = if (-not $s.Running) { 'unavailable' } elseif ($s.Health.Status -eq 'healthy') { 'container-healthy' } elseif ($s.Health.Status -eq 'unhealthy') { 'degraded' } else { 'running-unverified' }
+        } elseif ($ids.Count -eq 0) { $state = 'missing' }
+        [pscustomobject]@{ project=$project; service=$service; state=$state; observedAt=[datetime]::UtcNow.ToString('o') }
+    }
+}
+$result | ConvertTo-Json -Depth 3

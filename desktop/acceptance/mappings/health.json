@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPath": "/fixture/health"
+  },
+  "response": {
+    "status": 200,
+    "jsonBody": {
+      "status": "ok",
+      "synthetic": true
+    },
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  }
+}

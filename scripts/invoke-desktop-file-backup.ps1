@@ -1,0 +1,40 @@
+#Requires -Version 7
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$ImageLock,
+      [Parameter(Mandatory)][string]$SourceDirectory,
+      [Parameter(Mandatory)][string]$RepositoryDirectory,
+      [Parameter(Mandatory)][string]$PasswordFile,
+      [ValidateSet('Initialise','Backup','Check','Restore')][string]$Operation='Backup',
+      [string]$RestoreDirectory)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
+$lock = Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
+if ($lock.RESTIC_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed restic image required.' }
+$source = (Resolve-Path -LiteralPath $SourceDirectory).Path
+$repo = (Resolve-Path -LiteralPath $RepositoryDirectory).Path
+$password = (Resolve-Path -LiteralPath $PasswordFile).Path
+function Test-Within($Child,$Parent) {
+    $Child.Equals($Parent,[StringComparison]::OrdinalIgnoreCase) -or $Child.StartsWith($Parent.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)
+}
+if ((Test-Within $repo $source) -or (Test-Within $source $repo) -or (Test-Within $password $source) -or (Test-Within $password $repo)) { throw 'Source, destination and recovery secret must be separately held.' }
+if ([IO.Path]::GetPathRoot($source) -eq [IO.Path]::GetPathRoot($repo)) { Write-Warning 'Same-drive backup is not physical failure protection.' }
+$common = @('run','--rm','--network','none','--memory','512m','--cpus','1','--pids-limit','128','-v',"${password}:/run/backup-password:ro")
+switch ($Operation) {
+    'Initialise' {
+        if (@(Get-ChildItem -LiteralPath $repo -Force).Count) { throw 'Repository target must be empty for initialisation.' }
+        docker @common -v "${repo}:/backup" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup init
+    }
+    'Backup' {
+        docker @common -v "${repo}:/backup" -v "${source}:/source:ro" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup backup /source
+    }
+    'Check' {
+        docker @common -v "${repo}:/backup" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup check --read-data
+    }
+    'Restore' {
+        if (-not $RestoreDirectory) { throw 'Independent empty restore directory required.' }
+        $target = (Resolve-Path -LiteralPath $RestoreDirectory).Path
+        if ((Test-Within $target $source) -or (Test-Within $source $target) -or (Test-Within $target $repo) -or (Test-Within $repo $target) -or @(Get-ChildItem -LiteralPath $target -Force).Count) { throw 'Unsafe restore destination.' }
+        docker @common -v "${repo}:/backup:ro" -v "${target}:/restore" $lock.RESTIC_IMAGE --no-lock --password-file /run/backup-password -r /backup restore latest --target /restore
+    }
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Desktop database owner connection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "host",
+    "port",
+    "database",
+    "user",
+    "password"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,30}$"
+    },
+    "host": {
+      "const": "127.0.0.1"
+    },
+    "port": {
+      "const": 5432
+    },
+    "database": {
+      "const": "nuxt_layers"
+    },
+    "user": {
+      "type": "string",
+      "pattern": "^nl_[a-z][a-z0-9_]{0,30}_(migration|runtime|diagnostic)$"
+    },
+    "password": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "writeOnly": true
+    }
+  }
+}

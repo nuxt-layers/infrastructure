@@ -1,0 +1,98 @@
+services:
+  coolify:
+    image: ${COOLIFY_IMAGE:?Reviewed Coolify v4.7.9 digest required}
+    container_name: coolify
+    restart: unless-stopped
+    working_dir: /var/www/html
+    env_file: ["${DESKTOP_CONFIG_DIR:?Required}/coolify.env"]
+    environment:
+      APP_ENV: production
+      DB_HOST: postgres
+      REDIS_HOST: redis
+      PUSHER_BACKEND_PORT: "6001"
+    ports: ["127.0.0.1:8000:8080", "127.0.0.1:6001:6001", "127.0.0.1:6002:6002"]
+    volumes:
+      - "${DESKTOP_CONFIG_DIR}/coolify.env:/var/www/html/.env:ro"
+      - ssh:/var/www/html/storage/app/ssh
+      - applications:/var/www/html/storage/app/applications
+      - databases:/var/www/html/storage/app/databases
+      - services:/var/www/html/storage/app/services
+      - backups:/var/www/html/storage/app/backups
+      - images:/var/www/html/storage/app/images
+    networks:
+      control:
+        aliases: [coolify-realtime]
+      management: {}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/health && curl -fsS http://127.0.0.1:6001/up"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+      start_period: 1m
+    logging: &bounded
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  postgres:
+    image: ${COOLIFY_POSTGRES_IMAGE:?Reviewed PostgreSQL 15 digest required}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: coolify
+      POSTGRES_DB: coolify
+      POSTGRES_PASSWORD: ${COOLIFY_DB_PASSWORD:?Required}
+    volumes: [control_db:/var/lib/postgresql/data]
+    networks: [control]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "coolify", "-d", "coolify"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *bounded
+  redis:
+    image: ${COOLIFY_REDIS_IMAGE:?Reviewed Redis 7 digest required}
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${COOLIFY_REDIS_PASSWORD:?Required}
+    command: ["sh", "-ec", "exec redis-server --save 20 1 --requirepass \"$$REDIS_PASSWORD\""]
+    volumes: [control_cache:/data]
+    networks: [control]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *bounded
+  management-host:
+    build:
+      context: ./management
+      args:
+        CLI_IMAGE: ${DOCKER_CLI_IMAGE:?Reviewed Docker CLI digest required}
+    image: nuxt-layers/desktop-management:local
+    restart: unless-stopped
+    init: true
+    volumes:
+      # Deliberately privileged control-plane authority, never an application mount.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - "${DESKTOP_CONFIG_DIR}/management.pub:/run/management/authorized_key:ro"
+      - host_keys:/host-keys
+      - management_data:/data/coolify
+    networks: [management]
+    logging: *bounded
+networks:
+  control:
+    internal: true
+  management:
+    name: coolify
+volumes:
+  ssh: {}
+  applications: {}
+  databases: {}
+  services: {}
+  backups: {}
+  images: {}
+  control_db: {}
+  control_cache: {}
+  host_keys: {}
+  management_data: {}

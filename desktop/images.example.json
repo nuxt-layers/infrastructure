@@ -1,0 +1,11 @@
+{
+  "COOLIFY_IMAGE": "",
+  "COOLIFY_POSTGRES_IMAGE": "",
+  "COOLIFY_REDIS_IMAGE": "",
+  "DOCKER_CLI_IMAGE": "",
+  "TRAEFIK_IMAGE": "",
+  "COREDNS_IMAGE": "",
+  "JAVA_IMAGE": "",
+  "JENA_SHA512": "",
+  "RESTIC_IMAGE": ""
+}
