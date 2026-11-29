@@ -4,7 +4,7 @@ using namespace System.Net.Security
 $ErrorActionPreference='Stop'
 $ca=[X509Certificate2]::CreateFromPem([IO.File]::ReadAllText('/trust/ca.crt'))
 $expected=$env:EXPECTED_LEAF
-if ($expected -notmatch '^[A-Fa-f0-9]{40}$') { throw 'Expected leaf fingerprint required.' }
+if ($expected -notmatch '^[A-Fa-f0-9]{64}$') { throw 'Expected leaf fingerprint required.' }
 try {
     for ($i=0;$i -lt 30;$i++) {
         $tcp=[Net.Sockets.TcpClient]::new()
@@ -23,7 +23,7 @@ try {
             $options.CertificateChainPolicy=$policy
             $ssl.AuthenticateAsClientAsync($options).WaitAsync([timespan]::FromSeconds(3)).GetAwaiter().GetResult()
             $peer=[X509Certificate2]::new($ssl.RemoteCertificate)
-            try { if ($peer.Thumbprint -cne $expected) { throw 'Expected leaf not yet served.' } } finally { $peer.Dispose() }
+            try { if ($peer.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256) -cne $expected) { throw 'Expected leaf not yet served.' } } finally { $peer.Dispose() }
             $req=[Text.Encoding]::ASCII.GetBytes("GET /health HTTP/1.1`r`nHost: ingress.development.test`r`nConnection: close`r`n`r`n")
             $ssl.Write($req,0,$req.Length)
             $reader=[IO.StreamReader]::new($ssl)
