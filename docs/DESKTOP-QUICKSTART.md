@@ -100,3 +100,7 @@ See [public connection contract](../CONTRACT.md), [consumers](DESKTOP-CONSUMERS.
 Follow [owner acceptance](DESKTOP-OWNER-ACCEPTANCE.md) for the end-to-end execution and restart evidence. No accepted runtime result is inferred from the committed code.
 
 Optional [processing tools](DESKTOP-OPTIONAL-PROCESSING.md) and protocol monitoring are retained. For independent database repository custody, supply `-DatabaseBackupRoot <existing-protected-directory>` on first provisioning. Older recovery and Temporal profiles are refused pending explicit migration; preserve existing data, certificates, keys, repository files and scheduled-task configuration.
+
+## Development readiness and subsequent artefact integration
+
+Follow [development readiness](DESKTOP-DEVELOPMENT-READINESS.md) for the final isolated certificate and Docker shutdown/restart checks. Use the [machine-readable consumer manifest](../desktop/contracts/infrastructure-consumer.json) and [deferred acceptance register](../desktop/contracts/deferred-acceptance.json) when developing each artefact. Optional application-specific backup profiles, consumer identities and Coolify deployment are deferred until the relevant owner and host composition need them. Development readiness does not imply full installation acceptance.
