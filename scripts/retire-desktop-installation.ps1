@@ -116,12 +116,50 @@ foreach ($id in @(docker ps -aq --no-trunc)) {
         if ($n.Value.NetworkID -in $networks) { throw 'A non-target container uses a Desktop project network. Reconcile it explicitly first.' }
     }
 }
-# Inspect ownership without creating a missing daemon bind directory.
-$probe='set -eu; if test -z "$(ls -A /target)"; then exit 0; fi; test -f /target/.nuxt-layers-desktop; test "$(cat /target/.nuxt-layers-desktop)" = nuxt-layers-desktop-v1'
-docker run --rm --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --mount 'type=bind,src=/data/coolify,dst=/target,readonly' --entrypoint sh $image -ec $probe
-Write-Host "Planned removal: $($tasks.Count) legacy tasks, $($containers.Count) containers, $($volumes.Count) project volumes, $($networks.Count) project networks, $($paths.Count) protected local state directories, and the marked Desktop Coolify daemon directory contents."
+# Docker Desktop can recreate missing bind directories when containers restart.
+# An unmarked directory is eligible ONLY if every entry is one of the six
+# expected empty bind directories (or the directory itself is empty).
+# Non-empty, unexpected or symbolic-link entries are refused.
+$probe=@'
+set -eu
+marker=/target/.nuxt-layers-desktop
+if test -e "$marker" || test -L "$marker"; then
+    if test ! -L "$marker" && test -f "$marker" && test "$(cat "$marker")" = nuxt-layers-desktop-v1; then
+        echo "Coolify daemon state: marked Desktop installation."
+    else
+        echo "Refusing Coolify daemon state: invalid ownership marker." >&2
+        exit 1
+    fi
+else
+    ls -A /target >/dev/null
+    for entry in /target/* /target/.[!.]* /target/..?*; do
+        if test ! -e "$entry" && test ! -L "$entry"; then continue; fi
+        case "$entry" in
+            /target/applications|/target/backups|/target/databases|/target/images|/target/services|/target/ssh)
+                if test -L "$entry" || test ! -d "$entry"; then
+                    echo "Refusing Coolify daemon state: unexpected entry type: $entry" >&2
+                    exit 1
+                fi
+                contents=$(ls -A "$entry")
+                if test -n "$contents"; then
+                    echo "Refusing Coolify daemon state: unmarked non-empty directory: $entry" >&2
+                    exit 1
+                fi
+                ;;
+            *)
+                echo "Refusing Coolify daemon state: unexpected unmarked entry: $entry" >&2
+                exit 1
+                ;;
+        esac
+    done
+    echo "Coolify daemon state: empty known bind-directory scaffold."
+fi
+'@
+$probe=$probe.Replace("`r`n","`n").Replace("`r","`n")
+docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --user 0:0 --mount 'type=bind,src=/data/coolify,dst=/target,readonly' --entrypoint sh $image -ec $probe
+Write-Host "Planned removal: $($tasks.Count) legacy tasks, $($containers.Count) containers, $($volumes.Count) project volumes, $($networks.Count) project networks, $($paths.Count) protected local state directories, and the verified Desktop Coolify daemon directory contents."
 Write-Host 'Independent backup directories, dependency cache, images, other projects, native Debian and Windows security settings are excluded.'
-if (-not $PSCmdlet.ShouldProcess('Disposable Nuxt Layers Docker Desktop installation','Permanently remove project resources, generated credentials and marked Coolify data')) { return }
+if (-not $PSCmdlet.ShouldProcess('Disposable Nuxt Layers Docker Desktop installation','Permanently remove project resources, generated credentials and verified Coolify data')) { return }
 # Do not allow task execution during destruction.
 foreach ($task in $tasks) {
     $current=Get-ScheduledTask -TaskPath '\' -TaskName $task.TaskName
@@ -131,8 +169,8 @@ foreach ($task in $tasks) {
 foreach ($id in $containers) { docker rm -f $id | Out-Null }
 foreach ($volume in $volumes) { docker volume rm $volume | Out-Null }
 foreach ($network in $networks) { docker network rm $network | Out-Null }
-# Only the marked daemon directory is mounted. Never mount the daemon root.
-$purge=$probe+'; find /target -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; test -z "$(ls -A /target)"'
-docker run --rm --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --mount 'type=bind,src=/data/coolify,dst=/target' --entrypoint sh $image -ec $purge
+# Only the verified daemon directory is mounted. Never mount the daemon root.
+$purge=$probe+"`n"+'find /target -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; remaining=$(ls -A /target); test -z "$remaining"'
+docker run --rm --pull never --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --user 0:0 --mount 'type=bind,src=/data/coolify,dst=/target' --entrypoint sh $image -ec $purge
 foreach ($p in $paths) { Remove-Item -LiteralPath $p.FullName -Recurse -Force }
 Write-Host 'Disposable Desktop installation retired. Do not run the legacy start-desktop-stack command until replacement maintenance is available.'
