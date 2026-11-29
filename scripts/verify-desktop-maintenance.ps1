@@ -138,10 +138,10 @@ Result 'Continuous live polling cadence' UNKNOWN 'Compare fresh observations acr
 Result 'Live scheduled backup execution and independent recovery' UNKNOWN 'Fixture recovery does not prove a live scheduled backup, independent custody or live logical/PITR recovery.'
 Result 'Temporal server role and namespace enforcement' UNKNOWN 'Offline signature and claims checks do not prove server-side authorisation or live token reload.'
 Result 'Temporal certificate rotation' UNKNOWN 'Requires an approved independent rotation drill.'
-Result 'Automatic ingress renewal' UNKNOWN 'Not implemented in current development baseline.'
-Result 'Automatic object backup and restart recovery' UNKNOWN 'Not implemented in current development baseline.'
+Result 'Automatic ingress renewal' UNKNOWN 'Use verify-desktop-autonomous-operations.ps1 for the new worker, isolated renewal and protocol evidence.'
+Result 'Automatic object backup and restart recovery' UNKNOWN 'Use verify-desktop-autonomous-operations.ps1 and independently verify scheduled provider recovery.'
 Result 'Coolify deployment persistence' UNKNOWN 'Requires registered deployment and controlled restart verification.'
-Result 'Full operational monitoring' UNKNOWN 'Requires failure injection and recovery acceptance.'
+Result 'Full operational monitoring' UNKNOWN 'Use verify-desktop-autonomous-operations.ps1 for freshness/failure fixtures and live evidence.'
 $results | Format-Table -AutoSize -Wrap | Out-Host
 $failed=@($results | Where-Object result -eq 'FAIL').Count
 $unknown=@($results | Where-Object result -eq 'UNKNOWN').Count
