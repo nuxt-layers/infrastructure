@@ -8,7 +8,7 @@ $config = Get-Content -LiteralPath $Configuration -Raw | ConvertFrom-Json -AsHas
 $guard = [IO.File]::Open((Join-Path $dir 'maintenance.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     $now = [datetime]::UtcNow
-    $result = [ordered]@{ observedAt=$now.ToString('o'); containers=@(); databaseBackup='not-configured'; fileBackup='not-configured'; objectBackup='not-configured'; ingress='unknown'; temporalTokens='not-configured'; outcome='unknown' }
+    $result = [ordered]@{ observedAt=$now.ToString('o'); containers=@(); databaseBackup='not-configured'; fileBackup='not-configured'; objectBackup='not-configured'; ingress='unknown'; temporalTokens='not-configured'; temporalCertificates=@(); outcome='unknown' }
     $path = Join-Path $dir 'status.json'
     function Publish {
         $tmp = "$path.tmp"
@@ -24,7 +24,11 @@ try {
     try {
         $result.containers = @((& (Join-Path $PSScriptRoot 'get-desktop-status.ps1')) | ConvertFrom-Json)
         if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/enabled')) {
-            try { & (Join-Path $PSScriptRoot 'refresh-desktop-temporal-tokens.ps1'); $result.temporalTokens='refreshed' } catch { $result.temporalTokens='failed' }
+            try {
+                $result.temporalCertificates=@((& (Join-Path $PSScriptRoot 'get-desktop-credential-health.ps1')) | ConvertFrom-Json)
+                & (Join-Path $PSScriptRoot 'refresh-desktop-temporal-tokens.ps1')
+                $result.temporalTokens='refreshed'
+            } catch { $result.temporalTokens='failed' }
         }
         try {
             & (Join-Path $PSScriptRoot 'configure-desktop-ingress.ps1') -Operation Ensure | Out-Null
@@ -64,7 +68,7 @@ try {
             }
             if ((Due 'objects' 48) -and $result.objectBackup -ne 'failed') { $result.objectBackup='overdue' }
         }
-        $result.outcome = if (@($result.containers | Where-Object state -in @('missing','unavailable','degraded','unknown')).Count -or $result.ingress -eq 'degraded' -or $result.temporalTokens -eq 'failed' -or $result.databaseBackup -eq 'failed' -or $result.fileBackup -eq 'failed' -or $result.objectBackup -in @('failed','overdue')) { 'degraded' } else { 'observed-not-full-readiness' }
+        $result.outcome = if (@($result.containers | Where-Object state -in @('missing','unavailable','degraded','unknown')).Count -or $result.ingress -eq 'degraded' -or $result.temporalTokens -eq 'failed' -or @($result.temporalCertificates | Where-Object state -ne 'current').Count -or $result.databaseBackup -eq 'failed' -or $result.fileBackup -eq 'failed' -or $result.objectBackup -in @('failed','overdue')) { 'degraded' } else { 'observed-not-full-readiness' }
     } finally { Publish }
     if ($result.outcome -eq 'degraded') { throw 'Desktop maintenance detected degraded resources; inspect protected status.json.' }
 } finally { $guard.Dispose() }

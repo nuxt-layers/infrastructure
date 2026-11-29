@@ -7,6 +7,7 @@ $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development\temporal-security'
 if (-not (Test-Path (Join-Path $dir 'enabled'))) { return }
 $guard = [IO.File]::Open((Join-Path $dir 'consumers.lock'),'OpenOrCreate','ReadWrite','None')
 try {
+    if (Test-Path (Join-Path $dir 'rotation-pending.json')) { throw 'Temporal rotation incomplete; no credentials issued.' }
     foreach ($folder in Get-ChildItem -LiteralPath (Join-Path $dir 'consumers') -Directory) {
         if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected consumer directory.' }
         $m = Get-Content -LiteralPath (Join-Path $folder.FullName 'connection.json') -Raw | ConvertFrom-Json

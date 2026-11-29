@@ -10,6 +10,7 @@ $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development\temporal-security'
 if (-not (Test-Path (Join-Path $dir 'enabled'))) { throw 'Temporal authenticated transport is not configured.' }
 $guard = [IO.File]::Open((Join-Path $dir 'consumers.lock'),'OpenOrCreate','ReadWrite','None')
 try {
+    if (Test-Path (Join-Path $dir 'rotation-pending.json')) { throw 'Temporal rotation incomplete; no credentials issued.' }
     $roleName = $Role.ToLowerInvariant()
     $namespace = "nl-$Owner"
     $consumer = "$Owner-$roleName"

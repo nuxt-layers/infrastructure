@@ -43,6 +43,7 @@ if ($backrestEnabled) {
 if ($ImageLock) { & (Join-Path $PSScriptRoot 'initialise-desktop-temporal-security.ps1') -ImageLock $ImageLock }
 $secureTemporal = Test-Path (Join-Path $dir 'temporal-security/enabled')
 if ($secureTemporal) {
+    if (Test-Path (Join-Path $dir 'temporal-security/rotation-pending.json')) { throw 'Temporal rotation is incomplete; reconcile before startup.' }
     . (Join-Path $PSScriptRoot '../desktop/temporal/credentials.ps1')
     foreach ($file in @('server/internode.crt','server/frontend.crt','operator/client.crt')) { Assert-DesktopTemporalCertificate (Join-Path $dir "temporal-security/$file") }
     $compose += @('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml'))
