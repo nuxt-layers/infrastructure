@@ -2,8 +2,9 @@
 services:
   postgres-app:
     image: nuxt-layers/desktop-app-recovery:local
+    pull_policy: never
     build:
-      context: ./recovery
+      context: ../desktop/recovery
       args:
         DATABASE_BASE: nuxt-layers/postgres-extended:pg18-dev
         PGBACKREST_VERSION: ${PGBACKREST_VERSION:?Exact package version required}
@@ -15,8 +16,9 @@ services:
       - "${APP_BACKUP_DIR:?Required}:/backup"
   postgres-temporal:
     image: nuxt-layers/desktop-temporal-recovery:local
+    pull_policy: never
     build:
-      context: ./recovery
+      context: ../desktop/recovery
       args:
         DATABASE_BASE: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
         PGBACKREST_VERSION: ${PGBACKREST_VERSION:?Exact package version required}
