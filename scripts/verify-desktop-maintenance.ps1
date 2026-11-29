@@ -19,7 +19,7 @@ function Result([string]$Check,[ValidateSet('PASS','FAIL','UNKNOWN')][string]$St
     Write-Host "$($State): $Check - $Evidence"
 }
 function Fresh($Observation,[int]$Minutes) {
-    $instant=[datetimeoffset]::Parse([string]$Observation.observedAt)
+    $instant=[datetimeoffset]$Observation.observedAt
     $instant -ge [datetimeoffset]::UtcNow.AddMinutes(-$Minutes) -and $instant -le [datetimeoffset]::UtcNow.AddMinutes(1)
 }
 function Inspect([string]$Project,[string]$Service) {
@@ -31,22 +31,29 @@ function Inspect([string]$Project,[string]$Service) {
 }
 function AssertWorker($Container) {
     $h=$Container.HostConfig
-    if ($h.NetworkMode -ne 'none' -or -not $h.ReadonlyRootfs -or $h.Privileged -or $h.PublishAllPorts -or @($h.CapDrop) -notcontains 'ALL' -or @($h.SecurityOpt) -notcontains 'no-new-privileges' -or @($Container.Mounts | Where-Object { $_.Destination -match 'docker\.sock' -or $_.Source -match 'docker\.sock' }).Count) { throw 'Worker confinement mismatch.' }
+    if ($h.NetworkMode -ne 'none' -or -not $h.ReadonlyRootfs -or $h.Privileged -or $h.PublishAllPorts -or @($h.CapDrop) -notcontains 'ALL' -or -not @($h.SecurityOpt | Where-Object { $_ -in @('no-new-privileges','no-new-privileges:true') }).Count -or @($Container.Mounts | Where-Object { $_.Destination -match 'docker\.sock' -or $_.Source -match 'docker\.sock' }).Count) { throw 'Worker confinement mismatch.' }
 }
-function Mount([string]$Relative,[string]$Target) {
+function Get-FixtureMount([string]$Relative,[string]$Target) {
     $source=(Resolve-Path -LiteralPath (Join-Path $root $Relative)).Path
     if ($source -match '[,\r\n"]' -or ((Get-Item -LiteralPath $source -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe fixture source.' }
     "type=bind,src=$source,dst=$Target,readonly"
 }
 function Fixture([string]$Name,[string]$Expected,[scriptblock]$Action) {
     if ($ObservationsOnly) { Result $Name UNKNOWN 'Fixture execution not requested.';return }
+    $output=''
     try {
         # Consume all output; do not publish secrets, container configuration
         # or uncontrolled command diagnostics in the acceptance report.
         $output=(& $Action 2>&1 | Out-String)
         if ($LASTEXITCODE -ne 0 -or $output -notmatch [regex]::Escape($Expected)) { throw 'Fixture did not provide successful completion evidence.' }
         Result $Name PASS $Expected
-    } catch { Result $Name FAIL 'Fixture failed; inspect the scoped command locally. No live data was mounted.' }
+    } catch {
+        # Fixture data and credentials are synthetic. Verbose diagnostics are
+        # opt-in; no live container inspection or configuration is printed.
+        if ($output) { Write-Verbose (($output -split '\r?\n' | Select-Object -Last 20) -join [Environment]::NewLine) }
+        Write-Verbose $_.Exception.Message
+        Result $Name FAIL 'Fixture failed; rerun with -Verbose for isolated diagnostics. No live data was mounted.'
+    }
 }
 try {
     if (@(Get-ScheduledTask -TaskName 'NuxtLayers-Desktop-*' -ErrorAction SilentlyContinue).Count) { throw 'Legacy Windows tasks present.' }
@@ -73,7 +80,7 @@ foreach ($service in @('postgres-app','postgres-temporal')) {
     try {
         $db=Inspect 'nuxt-layers-development' $service
         $image=$db.Image
-        if ($db.Config.Image -notin @('nuxt-layers/desktop-app-backrest:local','nuxt-layers/desktop-temporal-backrest:local') -or $db.Config.Env -notcontains 'DESKTOP_BACKUP_SCHEDULER=1') { throw 'Database scheduler overlay missing.' }
+        if ($db.Config.Image -cne $(if ($service -eq 'postgres-app') { 'nuxt-layers/desktop-app-backrest:local' } else { 'nuxt-layers/desktop-temporal-backrest:local' }) -or $db.Config.Env -notcontains 'DESKTOP_BACKUP_SCHEDULER=1') { throw 'Database scheduler overlay missing.' }
         $status=docker exec -u postgres $db.Id cat /backup/.nuxt-layers-maintenance.json | ConvertFrom-Json
         $epoch=[long](docker exec -u postgres $db.Id cat /backup/.nuxt-layers-full-backup.epoch)
         $age=[datetimeoffset]::UtcNow.ToUnixTimeSeconds()-$epoch
@@ -93,13 +100,13 @@ foreach ($service in @('postgres-app','postgres-temporal')) {
     } catch { Result "$service live backup repository" FAIL 'Repository check or full-backup evidence failed.' }
     if ($image) {
         Fixture "$service isolated scheduled backup and restore" 'PASS: isolated pgBackRest scheduled full backup, duplicate suppression and logical restore.' {
-            docker run --rm --pull never --name "nl-maintenance-$run-$service" --label 'nuxt-layers.scope=maintenance-acceptance' --network none --init --security-opt no-new-privileges --memory 1536m --cpus 1 --pids-limit 256 --shm-size 128m --tmpfs '/var/lib/postgresql:rw,nosuid,nodev,size=512m' --tmpfs '/backup:rw,nosuid,nodev,size=256m' --tmpfs '/run/secrets:rw,nosuid,nodev,size=1m' --mount (Mount 'desktop/maintenance/acceptance-database.sh' '/fixture/acceptance.sh') --entrypoint /bin/sh $image -ec 'umask 077; mkdir -p /var/lib/postgresql/18/docker; chown -R postgres:postgres /var/lib/postgresql /backup; chmod 700 /backup; od -An -N32 -tx1 /dev/urandom | tr -d " \n" >/run/secrets/backrest_password; chown postgres:postgres /run/secrets/backrest_password; chmod 400 /run/secrets/backrest_password; tr -d "\r" </fixture/acceptance.sh >/tmp/acceptance.sh; chmod 755 /tmp/acceptance.sh; exec gosu postgres timeout 600 sh /tmp/acceptance.sh'
+            docker run --rm --pull never --name "nl-maintenance-$run-$service" --label 'nuxt-layers.scope=maintenance-acceptance' --network none --init --security-opt no-new-privileges --memory 1536m --cpus 1 --pids-limit 256 --shm-size 128m --tmpfs '/var/lib/postgresql:rw,nosuid,nodev,size=512m' --tmpfs '/backup:rw,nosuid,nodev,size=256m' --tmpfs '/run/secrets:rw,nosuid,nodev,size=1m' --mount (Get-FixtureMount 'desktop/maintenance/acceptance-database.sh' '/fixture/acceptance.sh') --entrypoint /bin/sh $image -ec 'umask 077; mkdir -p /var/lib/postgresql/18/docker; chown -R postgres:postgres /var/lib/postgresql /backup; chmod 700 /backup; od -An -N32 -tx1 /dev/urandom | tr -d " \n" >/run/secrets/backrest_password; chown postgres:postgres /run/secrets/backrest_password; chmod 400 /run/secrets/backrest_password; tr -d "\r" </fixture/acceptance.sh >/tmp/acceptance.sh; chmod 755 /tmp/acceptance.sh; exec gosu postgres timeout 600 sh /tmp/acceptance.sh'
         }
     } else { Result "$service isolated scheduled backup and restore" UNKNOWN 'Installed database image not identified.' }
 }
 if ($tokenImage) {
     Fixture 'Isolated Temporal renewal and scope' 'PASS: isolated token worker renewed signed scoped credentials twice; invalid namespace rejected.' {
-        docker run --rm --pull never --name "nl-maintenance-$run-token" --label 'nuxt-layers.scope=maintenance-acceptance' --network none --init --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 128 --tmpfs '/tmp:rw,nosuid,nodev,size=64m' --tmpfs '/signer:rw,nosuid,nodev,size=1m' --tmpfs '/consumers:rw,nosuid,nodev,size=4m' --tmpfs '/state:rw,nosuid,nodev,size=1m' -e HOME=/tmp -e POWERSHELL_TELEMETRY_OPTOUT=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 --mount (Mount 'desktop/temporal/credentials.ps1' '/worker/credentials.ps1') --mount (Mount 'desktop/maintenance/temporal-token-loop.ps1' '/worker/loop.ps1') --mount (Mount 'desktop/maintenance/acceptance-temporal.ps1' '/worker/acceptance.ps1') --entrypoint pwsh $tokenImage -NoLogo -NoProfile -NonInteractive -File /worker/acceptance.ps1
+        docker run --rm --pull never --name "nl-maintenance-$run-token" --label 'nuxt-layers.scope=maintenance-acceptance' --network none --init --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 128 --tmpfs '/tmp:rw,nosuid,nodev,size=64m' --tmpfs '/signer:rw,nosuid,nodev,size=1m' --tmpfs '/consumers:rw,nosuid,nodev,size=4m' --tmpfs '/state:rw,nosuid,nodev,size=1m' -e HOME=/tmp -e POWERSHELL_TELEMETRY_OPTOUT=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 --mount (Get-FixtureMount 'desktop/temporal/credentials.ps1' '/worker/credentials.ps1') --mount (Get-FixtureMount 'desktop/maintenance/temporal-token-loop.ps1' '/worker/loop.ps1') --mount (Get-FixtureMount 'desktop/maintenance/acceptance-temporal.ps1' '/worker/acceptance.ps1') --entrypoint pwsh $tokenImage -NoLogo -NoProfile -NonInteractive -File /worker/acceptance.ps1
     }
 } else { Result 'Isolated Temporal renewal and scope' UNKNOWN 'Installed token worker image not identified.' }
 $config=$null
@@ -121,7 +128,7 @@ try {
     $resticImage=$lock.RESTIC_IMAGE
     if ($resticImage -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed restic digest missing.' }
     Fixture 'Isolated restic scheduled backup and restore' 'PASS: isolated restic scheduling, duplicate suppression, integrity, restore and invalid-marker refusal.' {
-        docker run --rm --pull missing --name "nl-maintenance-$run-file" --label 'nuxt-layers.scope=maintenance-acceptance' --network none --init --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 128 --tmpfs '/tmp:rw,nosuid,nodev,size=64m' --tmpfs '/source:rw,nosuid,nodev,size=1m' --tmpfs '/backup:rw,nosuid,nodev,size=64m' --tmpfs '/state:rw,nosuid,nodev,size=1m' --tmpfs '/run:rw,nosuid,nodev,size=1m' --mount (Mount 'desktop/maintenance/file-backup-loop.sh' '/fixture/loop.sh') --mount (Mount 'desktop/maintenance/acceptance-file.sh' '/fixture/acceptance.sh') --entrypoint sh $resticImage -ec 'tr -d "\r" </fixture/acceptance.sh >/tmp/acceptance.sh; exec timeout 300 sh /tmp/acceptance.sh'
+        docker run --rm --pull missing --name "nl-maintenance-$run-file" --label 'nuxt-layers.scope=maintenance-acceptance' --network none --init --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 128 --tmpfs '/tmp:rw,nosuid,nodev,size=64m' --tmpfs '/source:rw,nosuid,nodev,size=1m' --tmpfs '/backup:rw,nosuid,nodev,size=64m' --tmpfs '/state:rw,nosuid,nodev,size=1m' --tmpfs '/run:rw,nosuid,nodev,size=1m' --mount (Get-FixtureMount 'desktop/maintenance/file-backup-loop.sh' '/fixture/loop.sh') --mount (Get-FixtureMount 'desktop/maintenance/acceptance-file.sh' '/fixture/acceptance.sh') --entrypoint sh $resticImage -ec 'tr -d "\r" </fixture/acceptance.sh >/tmp/acceptance.sh; exec timeout 300 sh /tmp/acceptance.sh'
     }
 } catch { Result 'Isolated restic scheduled backup and restore' FAIL 'Reviewed dependency or fixture unavailable.' }
 Result 'Live scheduled backup execution and independent recovery' UNKNOWN 'Fixture recovery does not prove a live scheduled backup, independent custody or live logical/PITR recovery.'
