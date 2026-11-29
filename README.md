@@ -2,11 +2,11 @@
 
 Infrastructure deployment and local acceptance support for Nuxt Layers. **This is not a Nuxt capability layer.**
 
-Governed by [nuxt-layers/architecture](https://github.com/nuxt-layers/architecture) (reviewed master `e9dac240c16891fcbed9669228dac6cd5cde9c3c`; [governing PR #6](https://github.com/nuxt-layers/architecture/pull/6) merged). Infrastructure choices must not leak provider-specific implementations into capability contracts.
+Governed by [nuxt-layers/architecture](https://github.com/nuxt-layers/architecture) (reviewed master `d8427c2e6d00feb786d1d99b04f2e5060e1d9fa4`; [governing PR #6](https://github.com/nuxt-layers/architecture/pull/6) merged). Infrastructure choices must not leak provider-specific implementations into capability contracts.
 
 ## Primary development environment
 
-Use [Docker Desktop development](docs/DEVELOPMENT.md) for persistent everyday backend services. Start Docker Desktop, select `desktop-linux`, and provision once in elevated PowerShell with `scripts/start-development.ps1 -AcceptLocalResidualRisk`. Existing containers restart automatically unless manually stopped. Use `scripts/verify-development.ps1` for local policy and TCP readiness.
+Use [full Docker Desktop provisioning](docs/DESKTOP-QUICKSTART.md) for the persistent everyday development backend. Provision once with `scripts/start-desktop-stack.ps1` and the reviewed local inputs. Existing containers restart automatically unless manually stopped. Use `scripts/verify-desktop-stack.ps1` for owner-executed protocol and operational gates. See [public connection contract](CONTRACT.md).
 
 Use [Coolify hosting](docs/LOCAL-BACKEND.md) separately for deployment acceptance. Do not run both profiles simultaneously, reuse their credentials or share their data volumes. The following legacy quick start is retained for isolated fixtures, not for the primary development project.
 

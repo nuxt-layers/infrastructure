@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Desktop authenticated Temporal connection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "owner",
+    "role",
+    "namespace",
+    "address",
+    "serverName",
+    "caFile",
+    "certificateFile",
+    "keyFile",
+    "tokenFile"
+  ],
+  "properties": {
+    "owner": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,29}[a-z0-9]$"
+    },
+    "role": {
+      "enum": [
+        "Reader",
+        "Writer",
+        "Worker"
+      ]
+    },
+    "namespace": {
+      "type": "string",
+      "pattern": "^nl-[a-z][a-z0-9-]{1,29}[a-z0-9]$"
+    },
+    "address": {
+      "const": "127.0.0.1:7233"
+    },
+    "serverName": {
+      "const": "temporal"
+    },
+    "caFile": {
+      "const": "ca.crt"
+    },
+    "certificateFile": {
+      "const": "client.crt"
+    },
+    "keyFile": {
+      "const": "client.key"
+    },
+    "tokenFile": {
+      "const": "token.jwt"
+    }
+  }
+}

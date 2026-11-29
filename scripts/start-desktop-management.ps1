@@ -36,6 +36,7 @@ if (-not (Test-Path $dir)) {
 foreach ($file in @('coolify.env','management.env','management','management.pub')) {
     if (-not (Test-Path -LiteralPath (Join-Path $dir $file) -PathType Leaf)) { throw 'Incomplete management configuration; reconcile without regenerating secrets.' }
 }
+& (Join-Path $PSScriptRoot 'prepare-desktop-management-data.ps1') -ImageLock $ImageLock -AcceptManagementAuthority
 $compose = @('compose','--project-name',$project,'--env-file',(Join-Path $dir 'management.env'),'-f',(Join-Path $root 'desktop/compose.management.yaml'))
 $config = (docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
 if (-not $config.networks.control.internal) { throw 'Control persistence must be isolated.' }

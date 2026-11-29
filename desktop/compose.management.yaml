@@ -13,12 +13,12 @@ services:
     ports: ["127.0.0.1:8000:8080", "127.0.0.1:6001:6001", "127.0.0.1:6002:6002"]
     volumes:
       - "${DESKTOP_CONFIG_DIR}/coolify.env:/var/www/html/.env:ro"
-      - ssh:/var/www/html/storage/app/ssh
-      - applications:/var/www/html/storage/app/applications
-      - databases:/var/www/html/storage/app/databases
-      - services:/var/www/html/storage/app/services
-      - backups:/var/www/html/storage/app/backups
-      - images:/var/www/html/storage/app/images
+      - /data/coolify/ssh:/var/www/html/storage/app/ssh
+      - /data/coolify/applications:/var/www/html/storage/app/applications
+      - /data/coolify/databases:/var/www/html/storage/app/databases
+      - /data/coolify/services:/var/www/html/storage/app/services
+      - /data/coolify/backups:/var/www/html/storage/app/backups
+      - /data/coolify/images:/var/www/html/storage/app/images
     networks:
       control:
         aliases: [coolify-realtime]
@@ -77,7 +77,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - "${DESKTOP_CONFIG_DIR}/management.pub:/run/management/authorized_key:ro"
       - host_keys:/host-keys
-      - management_data:/data/coolify
+      - /data/coolify:/data/coolify
     networks: [management]
     logging: *bounded
 networks:

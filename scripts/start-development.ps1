@@ -1,14 +1,13 @@
 #Requires -Version 7
 #Requires -RunAsAdministrator
 [CmdletBinding()]
-param([switch]$AcceptLocalResidualRisk,[switch]$ActivateDatabaseRecovery,[switch]$ActivateTemporalSecurity)
+param([switch]$AcceptLocalResidualRisk,[string]$ImageLock)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 & (Join-Path $PSScriptRoot 'setup-local-windows.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = 'nuxt-layers-development'
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
-if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT) { throw 'Unset Docker context overrides first.' }
 if ((docker context show).Trim() -ne 'desktop-linux') { throw 'Select Docker Desktop Linux context first: docker context use desktop-linux' }
 if ((docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop engine required.' }
 if (-not $AcceptLocalResidualRisk) { throw 'First review local security limitations in docs/DEVELOPMENT.md; explicit -AcceptLocalResidualRisk required.' }
@@ -33,35 +32,34 @@ if (-not (Test-Path $dir)) {
 foreach ($name in @('app-password','temporal-password','provision.sql','s3.json','development.env','dynamicconfig/development-sql.yaml','state')) {
     if (-not (Test-Path -LiteralPath (Join-Path $dir $name))) { throw 'Incomplete protected configuration; reconcile without regenerating credentials.' }
 }
+. (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
+Assert-NoLegacyDesktopProfile $dir
 $compose = @('compose','--project-name',$project,'--env-file',(Join-Path $dir 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml'))
-$recoveryFile = Join-Path $dir 'database-recovery.env'
-$recoveryMarker = Join-Path $dir 'state/database-recovery-enabled'
-$recovery = Test-Path -LiteralPath $recoveryFile
-if ($recovery -and -not $ActivateDatabaseRecovery -and -not (Test-Path $recoveryMarker)) { throw 'Prepared recovery configuration requires explicit -ActivateDatabaseRecovery during maintenance.' }
-if ((Test-Path $recoveryMarker) -and -not $recovery) { throw 'Recovery configuration missing; refusing to remove WAL archiving.' }
-if ($ActivateDatabaseRecovery -and -not $recovery) { throw 'Prepare protected database recovery configuration first.' }
-foreach ($name in @('PGBACKREST_VERSION','APP_BACKUP_SECRET','TEMPORAL_BACKUP_SECRET','APP_BACKUP_DIR','TEMPORAL_BACKUP_DIR')) {
-    if (Test-Path "Env:$name") { throw "Unset $name before provisioning." }
+$backrestEnabled = Test-Path (Join-Path $dir 'backrest/enabled')
+if (-not $backrestEnabled) {
+    foreach ($id in @(docker ps -aq --filter "label=com.docker.compose.project=$project")) {
+        if ((docker inspect --format '{{range .Mounts}}{{if eq .Destination "/backup"}}backup{{end}}{{end}}' $id) -eq 'backup') { throw 'Existing backup mount without enabled profile; reconcile before startup.' }
+    }
 }
-if ($recovery) {
-    $compose += @('--env-file',$recoveryFile,'-f',(Join-Path $root 'desktop/compose.database-backup.yaml'))
+if ($backrestEnabled) {
+    foreach ($name in @('app-password','temporal-password','package-version')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $dir "backrest/$name") -PathType Leaf)) { throw 'Incomplete database backup configuration.' }
+    }
+    $compose += @(Get-DesktopBackupOverlay $dir $root)
 }
-$securityFile = Join-Path $dir 'temporal-security.env'
-$securityMarker = Join-Path $dir 'state/temporal-security-enabled'
-$security = Test-Path -LiteralPath $securityFile
-if ((Test-Path $securityMarker) -and -not $security) { throw 'Temporal security configuration missing; refusing plaintext fallback.' }
-if ($security -and -not $ActivateTemporalSecurity -and -not (Test-Path $securityMarker)) { throw 'Explicit Temporal security activation required.' }
-if ($ActivateTemporalSecurity -and -not $security) { throw 'Prepare Temporal security first.' }
-foreach ($name in @('DESKTOP_TEMPORAL_PUBLIC_DIR','DESKTOP_TEMPORAL_SERVER_DIR')) {
-    if (Test-Path "Env:$name") { throw "Unset $name before provisioning." }
-}
-if ($security) {
-    $compose += @('--env-file',$securityFile,'-f',(Join-Path $root 'desktop/compose.temporal-security.yaml'))
+if (-not $ImageLock -and (Test-Path (Join-Path $dir 'temporal-security')) -and -not (Test-Path (Join-Path $dir 'temporal-security/enabled'))) { throw 'Incomplete Temporal security configuration; reconcile before startup.' }
+if ($ImageLock) { & (Join-Path $PSScriptRoot 'initialise-desktop-temporal-security.ps1') -ImageLock $ImageLock }
+$secureTemporal = Test-Path (Join-Path $dir 'temporal-security/enabled')
+if ($secureTemporal) {
+    if (Test-Path (Join-Path $dir 'temporal-security/rotation-pending.json')) { throw 'Temporal rotation is incomplete; reconcile before startup.' }
+    . (Join-Path $PSScriptRoot '../desktop/temporal/credentials.ps1')
+    foreach ($file in @('server/internode.crt','server/frontend.crt','operator/client.crt')) { Assert-DesktopTemporalCertificate (Join-Path $dir "temporal-security/$file") }
+    $compose += @('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml'))
 }
 # Validate rendered bindings without displaying interpolated credentials.
 $rendered = (Invoke-Docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
 $expected = @{ 'postgres-app'=@(5432); 'postgres-temporal'=@(); temporal=@(7233); seaweedfs=@(8333); mailpit=@(1025,8025) }
-if ($security) { $expected.jwks = @() }
+if ($secureTemporal) { $expected.jwks = @(); if (-not $rendered.networks.security.internal -or $rendered.services.temporal.environment.TEMPORAL_TLS_REQUIRE_CLIENT_AUTH -ne 'true') { throw 'Authenticated Temporal policy missing.' } }
 if (Compare-Object @($expected.Keys | Sort-Object) @($rendered.services.Keys | Sort-Object)) { throw 'Unexpected service set.' }
 if (-not $rendered.networks.persistence.internal) { throw 'Temporal persistence network must be internal.' }
 foreach ($name in $expected.Keys) {
@@ -72,16 +70,14 @@ foreach ($name in $expected.Keys) {
         if ($p.host_ip -ne '127.0.0.1' -or $p.protocol -ne 'tcp' -or "$($p.target)" -ne "$($p.published)") { throw "Unsafe binding: $name" }
     }
     if ($ports.Count -ne $expected[$name].Count -or ($ports.Count -and (Compare-Object @($ports.target | Sort-Object) @($expected[$name] | Sort-Object)))) { throw "Unexpected ports: $name" }
-    if ($name -ne 'postgres-app' -and -not ($recovery -and $name -eq 'postgres-temporal') -and $service.image -notmatch '@sha256:[a-f0-9]{64}$') { throw "Unpinned image: $name" }
-}
-if ($recovery) {
-    foreach ($name in @('postgres-app','postgres-temporal')) {
-        $service = $rendered.services[$name]
+    if ($backrestEnabled -and $name -in @('postgres-app','postgres-temporal')) {
         $mount = @($service.volumes | Where-Object target -eq '/backup')
-        if ($mount.Count -ne 1 -or $mount[0].type -ne 'bind' -or $mount[0].read_only) { throw "Invalid backup mount: $name" }
-        if (-not (Test-Path -LiteralPath $mount[0].source -PathType Container)) { throw "Backup destination unavailable: $name" }
-        if ($service.command -notcontains 'archive_mode=on') { throw "Archive mode not enabled: $name" }
-    }
+        $repositories = Get-DesktopBackupRepositories $dir
+        $kind = if ($name -eq 'postgres-app') { 'app' } else { 'temporal' }
+        if ($mount.Count -ne 1 -or $mount[0].read_only -or ($repositories -and ($mount[0].type -ne 'bind' -or -not (Test-Path -LiteralPath $mount[0].source -PathType Container) -or [IO.Path]::GetFullPath($mount[0].source) -ne [IO.Path]::GetFullPath($repositories[$kind]))) -or (-not $repositories -and $mount[0].type -ne 'volume') -or $service.command -notcontains 'archive_mode=on') { throw "Invalid backup mount or archive policy: $name" }
+        $tag = if ($name -eq 'postgres-app') { 'nuxt-layers/desktop-app-backrest:local' } else { 'nuxt-layers/desktop-temporal-backrest:local' }
+        if ($service.image -ne $tag -or -not @(docker image ls --filter "reference=$tag" --format '{{.ID}}').Count) { throw "Backup-enabled database image missing: $name" }
+    } elseif ($name -ne 'postgres-app' -and $service.image -notmatch '@sha256:[a-f0-9]{64}$') { throw "Unpinned image: $name" }
 }
 Remove-Variable rendered
 # Do not silently replace existing image or data; explicit rebuild is separate.
@@ -89,34 +85,11 @@ $imageIds = @(docker image ls --filter 'reference=nuxt-layers/postgres-extended:
 if (-not $imageIds.Count) { Invoke-Docker build -t nuxt-layers/postgres-extended:pg18-dev (Join-Path $root 'postgres') }
 & (Join-Path $PSScriptRoot 'verify-development.ps1') -PolicyOnly
 if ((Test-Path (Join-Path $dir 'state/temporal-ready')) -and 'nuxt-layers-development_temporal_data' -notin $existingVolumes) { throw 'Temporal marker exists without its data volume; reconcile before startup.' }
-if ($recovery) {
-    if ($ActivateDatabaseRecovery) {
-        Invoke-Docker @compose build postgres-app postgres-temporal
-        # Persist the selected profile before changing containers; never silently fall back.
-        if (-not (Test-Path $recoveryMarker)) { New-Item -ItemType File -Path $recoveryMarker | Out-Null }
-    }
-    foreach ($image in @('nuxt-layers/desktop-app-recovery:local','nuxt-layers/desktop-temporal-recovery:local')) {
-        Invoke-Docker image inspect --format '{{.Id}}' $image | Out-Null
-    }
-    Invoke-Docker @compose up -d --no-build --wait postgres-app postgres-temporal
-    foreach ($name in @('postgres-app','postgres-temporal')) {
-        Invoke-Docker @compose exec -T -u postgres $name pgbackrest --stanza=desktop stanza-create
-        Invoke-Docker @compose exec -T -u postgres $name pgbackrest --stanza=desktop check
-    }
-} else {
-    # Also refuse legacy base-only startup if an operator previously applied the overlay by hand.
-    foreach ($id in @(docker ps -aq --filter "label=com.docker.compose.project=$project")) {
-        $backup = docker inspect --format '{{range .Mounts}}{{if eq .Destination "/backup"}}backup{{end}}{{end}}' $id
-        if ($backup -eq 'backup') { throw 'Existing recovery mount detected; reconcile protected recovery configuration first.' }
-    }
-    Invoke-Docker @compose up -d --wait postgres-app postgres-temporal
-}
-if ($security) {
-    if (-not (Test-Path $securityMarker)) { New-Item -ItemType File -Path $securityMarker | Out-Null }
-    Invoke-Docker @compose up -d --wait jwks
-}
+Invoke-Docker @compose up -d --wait postgres-app postgres-temporal
+if ($secureTemporal) { Invoke-Docker @compose up -d --wait jwks }
 Invoke-Docker @compose up -d temporal seaweedfs mailpit
-& (Join-Path $PSScriptRoot 'initialise-development-temporal.ps1') -ConfigDirectory $dir
+& (Join-Path $PSScriptRoot 'initialise-development-temporal.ps1') -ConfigDirectory $dir -Authenticated:$secureTemporal
+if ($secureTemporal) { & (Join-Path $PSScriptRoot 'invoke-desktop-temporal-admin.ps1') -Namespace default -Operation Ensure }
 & (Join-Path $PSScriptRoot 'verify-development.ps1')
 Invoke-Docker @compose ps
 Write-Host 'Development containers started. Verify frontend and consumer readiness; no production acceptance claimed.'

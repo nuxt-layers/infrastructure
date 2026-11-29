@@ -1,21 +1,35 @@
 #Requires -Version 7
-param([Parameter(Mandatory)][ValidatePattern('^[a-z][a-z0-9-]{0,30}$')][string]$Namespace)
+[CmdletBinding()]
+param([Parameter(Mandatory)][ValidatePattern('^(default|nl-[a-z][a-z0-9-]{1,29}[a-z0-9])$')][string]$Namespace,
+      [ValidateSet('Describe','Ensure')][string]$Operation='Describe')
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$root = Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/client'
-function Encode([byte[]]$Bytes) { [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+','-').Replace('/','_') }
-$rsa = [Security.Cryptography.RSA]::Create()
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
+. (Join-Path $PSScriptRoot '../desktop/temporal/credentials.ps1')
+$dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development\temporal-security'
+if (-not (Test-Path (Join-Path $dir 'enabled'))) { throw 'Temporal authenticated transport is not configured.' }
+$image = Get-Content -LiteralPath (Join-Path $dir 'admin-image') -Raw
+if ($image -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Invalid persisted admin image.' }
+$guard = [IO.File]::Open((Join-Path $dir 'operator.lock'),'OpenOrCreate','ReadWrite','None')
 try {
-    $rsa.ImportFromPem([IO.File]::ReadAllText((Join-Path $root 'jwt.key')))
-    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-    $head = Encode ([Text.Encoding]::UTF8.GetBytes('{"alg":"RS256","typ":"JWT","kid":"desktop"}'))
-    $body = Encode ([Text.Encoding]::UTF8.GetBytes((@{sub='desktop-operator';iat=$now;exp=($now+300);permissions=@('temporal-system:admin')} | ConvertTo-Json -Compress)))
-    $inputText = "$head.$body"
-    $jwt = "$inputText.$(Encode ($rsa.SignData([Text.Encoding]::UTF8.GetBytes($inputText),[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)))"
-} finally { $rsa.Dispose() }
-# SDK dependency is the existing frozen Temporal acceptance workspace; no implicit installation.
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-Push-Location (Join-Path $repo 'tests/temporal')
-try {
-    @{token=$jwt;directory=$root;namespace=$Namespace} | ConvertTo-Json -Compress | pnpm exec tsx src/desktop-admin.ts
-} finally { Pop-Location }
+    $operator = Join-Path $dir 'operator'
+    Assert-DesktopTemporalCertificate (Join-Path $operator 'client.crt')
+    $tokenPath = Join-Path $operator 'token.jwt'
+    Write-DesktopPrivateText $tokenPath (New-DesktopTemporalToken (Join-Path $dir 'authority') 'desktop-operator' @('temporal-system:admin') 10)
+    function Invoke-Admin([string]$Verb) {
+        $args = @('operator','namespace',$Verb,'--namespace',$Namespace,'--address','temporal:7233','--tls-ca-path','/auth/ca.crt','--tls-cert-path','/auth/client.crt','--tls-key-path','/auth/client.key','--tls-server-name','temporal')
+        if ($Verb -eq 'create') { $args += @('--retention','24h') }
+        docker run --rm --network nuxt-layers-development_application --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp --mount "type=bind,src=$operator,dst=/auth,readonly" --entrypoint /bin/sh $image -ec 'export TEMPORAL_API_KEY="$(cat /auth/token.jwt)"; exec temporal "$@"' sh @args
+    }
+    try {
+        if ($Operation -eq 'Describe') { Invoke-Admin 'describe' | Out-Null; return }
+        $ready = $false
+        for ($i=0;$i -lt 20;$i++) {
+            try { Invoke-Admin 'describe' | Out-Null; $ready=$true; break } catch {
+                try { Invoke-Admin 'create' | Out-Null } catch {}
+                Start-Sleep -Seconds 3
+            }
+        }
+        if (-not $ready) { throw 'Authenticated namespace readiness not verified.' }
+    } finally { Remove-Item -LiteralPath $tokenPath -Force -ErrorAction SilentlyContinue }
+} finally { $guard.Dispose() }

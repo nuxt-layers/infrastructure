@@ -1,17 +1,22 @@
-# H2 extends H1; no changes to the accepted H1 fixture.
+# Persistent Desktop-only H2 overlay; independent from the disposable fixture.
 services:
   jwks:
     image: nginx:stable-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94
     restart: unless-stopped
-    entrypoint: ["nginx", "-g", "daemon off;"]
+    entrypoint: ["nginx","-g","daemon off;"]
     volumes:
-      - "${DESKTOP_TEMPORAL_PUBLIC_DIR:?Required}:/usr/share/nginx/html:ro"
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:80/jwks.json"]
-      interval: 2s
-      timeout: 3s
-      retries: 10
+      - "${LOCAL_CONFIG_DIR:?Required}/temporal-security/public:/usr/share/nginx/html:ro"
     networks: [security]
+    healthcheck:
+      test: ["CMD","curl","-fsS","http://127.0.0.1:80/jwks.json"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
   temporal:
     command:
       - |
@@ -39,7 +44,7 @@ services:
       TEMPORAL_JWT_KEY_SOURCE1: http://jwks:80/jwks.json
       TEMPORAL_JWT_KEY_REFRESH: 5s
     volumes:
-      - "${DESKTOP_TEMPORAL_SERVER_DIR:?Required}:/h2:ro"
+      - "${LOCAL_CONFIG_DIR:?Required}/temporal-security/server:/h2:ro"
     networks: [persistence, application, security]
 networks:
   security:
