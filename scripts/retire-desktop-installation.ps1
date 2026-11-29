@@ -34,17 +34,43 @@ if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -n
 $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 $projects=@('nuxt-layers-development','nuxt-layers-management','nuxt-layers-support')
 $directories=@('development','management','support','ontology','operations')
+if ((Test-Path -LiteralPath $base) -and ((Get-Item -LiteralPath $base -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw 'Infrastructure state root is a reparse point; reconcile manually.'
+}
 $paths=@(foreach ($name in $directories) {
     $p=Join-Path $base $name
     if (Test-Path -LiteralPath $p) { Get-Item -LiteralPath $p -Force }
 })
-if ((Test-Path -LiteralPath $base) -and ((Get-Item -LiteralPath $base -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-    throw 'Infrastructure state root is a reparse point; reconcile manually.'
-}
 foreach ($p in $paths) {
     if (-not $p.PSIsContainer -or ($p.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
         @(Get-ChildItem -LiteralPath $p.FullName -Force -Recurse | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }).Count) {
         throw 'Unexpected state directory or reparse point. Refusing recursive removal.'
+    }
+}
+# External recovery repositories and their passwords must not be nested in
+# a generated directory selected for removal, even in a disposable installation.
+$protected=@()
+$configuration=Join-Path $base 'operations/maintenance.json'
+if (Test-Path -LiteralPath $configuration) {
+    $old=Get-Content -LiteralPath $configuration -Raw | ConvertFrom-Json
+    foreach ($backup in @($old.fileBackup,$old.objectBackup)) {
+        if ($backup) { $protected+=@($backup.repositoryDirectory,$backup.passwordFile,$backup.sourceDirectory) }
+    }
+}
+$external=Join-Path $base 'development/backrest/repositories.env'
+if (Test-Path -LiteralPath $external) {
+    foreach ($line in Get-Content -LiteralPath $external) {
+        if ($line -notmatch "^DESKTOP_(APP|TEMPORAL)_BACKUP_DIR='([^']+)'$") { throw 'Unexpected external repository configuration.' }
+        $protected+=$Matches[2]
+    }
+}
+foreach ($target in $protected | Where-Object { $_ }) {
+    $full=[IO.Path]::GetFullPath($target)
+    foreach ($p in $paths) {
+        if ($full.Equals($p.FullName,[StringComparison]::OrdinalIgnoreCase) -or
+            $full.StartsWith($p.FullName.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)) {
+            throw 'A separately configured recovery path is nested inside the disposable state. Move or reconcile it explicitly before retirement.'
+        }
     }
 }
 # Resolve only the reviewed CLI image used by the existing Desktop installation.
@@ -91,7 +117,7 @@ foreach ($id in @(docker ps -aq --no-trunc)) {
     }
 }
 # Inspect ownership without creating a missing daemon bind directory.
-$probe='set -eu; test -f /target/.nuxt-layers-desktop; test "$(cat /target/.nuxt-layers-desktop)" = nuxt-layers-desktop-v1'
+$probe='set -eu; if test -z "$(ls -A /target)"; then exit 0; fi; test -f /target/.nuxt-layers-desktop; test "$(cat /target/.nuxt-layers-desktop)" = nuxt-layers-desktop-v1'
 docker run --rm --network none --read-only --cap-drop ALL --cap-add DAC_OVERRIDE --mount 'type=bind,src=/data/coolify,dst=/target,readonly' --entrypoint sh $image -ec $probe
 Write-Host "Planned removal: $($tasks.Count) legacy tasks, $($containers.Count) containers, $($volumes.Count) project volumes, $($networks.Count) project networks, $($paths.Count) protected local state directories, and the marked Desktop Coolify daemon directory contents."
 Write-Host 'Independent backup directories, dependency cache, images, other projects, native Debian and Windows security settings are excluded.'
