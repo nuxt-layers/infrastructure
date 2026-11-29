@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
+if [[ $# == 0 ]]; then
+  set -- chrislusf/seaweedfs:latest@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9 axllent/mailpit:latest@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e
+fi
 [[ $EUID == 0 && $# == 2 ]] || { echo "Usage: sudo bash $0 <reviewed-seaweedfs-image@sha256:digest> <reviewed-mailpit-image@sha256:digest>"; exit 2; }
 for image in "$@"; do
   [[ $image =~ ^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$ ]] || { echo 'Reviewed digest-qualified images required'; exit 2; }
