@@ -1,0 +1,55 @@
+#Requires -Version 7
+[CmdletBinding()]
+param([switch]$AcceptLocalResidualRisk)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$project = 'nuxt-layers-development'
+$dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
+if ((docker context show).Trim() -ne 'desktop-linux') { throw 'Select Docker Desktop Linux context first: docker context use desktop-linux' }
+if ((docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop engine required.' }
+if (-not $AcceptLocalResidualRisk) { throw 'First review local security limitations in docs/DEVELOPMENT.md; explicit -AcceptLocalResidualRisk required.' }
+foreach ($name in @('DOCKER_HOST','DOCKER_CONTEXT','COMPOSE_FILE','COMPOSE_PROFILES','COMPOSE_PROJECT_NAME','LOCAL_CONFIG_DIR','SEAWEFS_IMAGE','MAILPIT_IMAGE','H1_MIGRATION','H1_EXECUTION','H1_VISIBILITY')) {
+    if (Test-Path "Env:$name") { throw "Unset $name before provisioning." }
+}
+function Invoke-Docker { & docker @args }
+function New-Secret { [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() }
+if (-not (Test-Path $dir)) {
+    $null = New-Item -ItemType Directory -Path $dir
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    & icacls $dir /inheritance:r /grant:r "*$($sid):(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' | Out-Null
+    $null = New-Item -ItemType Directory -Path (Join-Path $dir 'dynamicconfig'),(Join-Path $dir 'state')
+    foreach ($name in @('app-password','temporal-password')) { Set-Content -LiteralPath (Join-Path $dir $name) -Value (New-Secret) -Encoding utf8 -NoNewline }
+    Copy-Item (Join-Path $root 'temporal/hardened/provision.sql') (Join-Path $dir 'provision.sql')
+    Copy-Item (Join-Path $root 'temporal/dynamicconfig/development-sql.yaml') (Join-Path $dir 'dynamicconfig/development-sql.yaml')
+    @{identities=@(@{name='local_operator';credentials=@(@{accessKey=(New-Secret);secretKey=(New-Secret)});actions=@('Admin','Read','Write','List','Tagging')})} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $dir 's3.json') -Encoding utf8
+    @("LOCAL_CONFIG_DIR=$($dir.Replace('\','/'))",'SEAWEFS_IMAGE=chrislusf/seaweedfs:latest@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9','MAILPIT_IMAGE=axllent/mailpit:latest@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e',"H1_MIGRATION=$(New-Secret)","H1_EXECUTION=$(New-Secret)","H1_VISIBILITY=$(New-Secret)") | Set-Content -LiteralPath (Join-Path $dir 'development.env') -Encoding utf8
+}
+foreach ($name in @('app-password','temporal-password','provision.sql','s3.json','development.env','dynamicconfig/development-sql.yaml','state')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $dir $name))) { throw 'Incomplete protected configuration; reconcile without regenerating credentials.' }
+}
+$compose = @('compose','--project-name',$project,'--env-file',(Join-Path $dir 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml'))
+# Validate rendered bindings without displaying interpolated credentials.
+$rendered = (Invoke-Docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
+$expected = @{ 'postgres-app'=@(5432); 'postgres-temporal'=@(); temporal=@(7233); seaweedfs=@(8333); mailpit=@(1025,8025) }
+if (Compare-Object @($expected.Keys | Sort-Object) @($rendered.services.Keys | Sort-Object)) { throw 'Unexpected service set.' }
+if (-not $rendered.networks.persistence.internal) { throw 'Temporal persistence network must be internal.' }
+foreach ($name in $expected.Keys) {
+    $service = $rendered.services[$name]
+    if ($service.privileged -or $service.network_mode -eq 'host' -or $service.devices -or $service.restart -ne 'unless-stopped') { throw "Unsafe service configuration: $name" }
+    $ports = @($service.ports | Where-Object { $_ })
+    foreach ($p in $ports) {
+        if ($p.host_ip -ne '127.0.0.1' -or $p.protocol -ne 'tcp' -or "$($p.target)" -ne "$($p.published)") { throw "Unsafe binding: $name" }
+    }
+    if ($ports.Count -ne $expected[$name].Count -or ($ports.Count -and (Compare-Object @($ports.target | Sort-Object) @($expected[$name] | Sort-Object)))) { throw "Unexpected ports: $name" }
+    if ($name -ne 'postgres-app' -and $service.image -notmatch '@sha256:[a-f0-9]{64}$') { throw "Unpinned image: $name" }
+}
+Remove-Variable rendered
+# Do not silently replace existing image or data; explicit rebuild is separate.
+& docker image inspect nuxt-layers/postgres-extended:pg18-dev 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) { Invoke-Docker build -t nuxt-layers/postgres-extended:pg18-dev (Join-Path $root 'postgres') }
+Invoke-Docker @compose up -d --wait postgres-app postgres-temporal
+Invoke-Docker @compose up -d temporal seaweedfs mailpit
+& (Join-Path $PSScriptRoot 'initialise-development-temporal.ps1') -ConfigDirectory $dir
+Invoke-Docker @compose ps
+Write-Host 'Development containers started. Verify frontend and consumer readiness; no production acceptance claimed.'
