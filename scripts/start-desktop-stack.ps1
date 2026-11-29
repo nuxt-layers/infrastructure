@@ -77,7 +77,8 @@ if ($ObjectRepositoryDirectory -or $ObjectPasswordFile -or $AcceptObjectDowntime
 & (Join-Path $PSScriptRoot 'verify-desktop-support.ps1')
 & (Join-Path $PSScriptRoot 'get-desktop-status.ps1')
 Write-Host 'Persistent Desktop services and maintenance provisioned. Restart policies retain existing services when Docker Desktop restarts.'
-if (-not (Test-Path (Join-Path $base 'management/registration.json'))) { Write-Warning 'Coolify initial administrator/API-token onboarding and management registration remain required.' }
+$registrationPath=Join-Path $base 'management/registration.json'
+if (-not (Test-Path $registrationPath) -or -not (Get-Content -LiteralPath $registrationPath -Raw | ConvertFrom-Json).probeVerifiedAt) { Write-Warning 'Complete Coolify onboarding, management registration and deployment probe.' }
 if (-not $maintenance.FileSourceDirectory) { Write-Warning 'Restic scheduling is not configured: supply a protected independent repository and consistent export.' }
 if (-not $maintenance.ObjectRepositoryDirectory) { Write-Warning 'Consistent object backup not configured: supply repository, password and downtime approval.' }
 Write-Host 'Owner protocol, deployment, cross-scope and independent recovery acceptance remain required.'

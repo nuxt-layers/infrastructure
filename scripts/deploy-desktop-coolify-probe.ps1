@@ -18,8 +18,15 @@ try {
     }
     function Save { $state | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$statePath.next" -Encoding utf8; [IO.File]::Move("$statePath.next",$statePath,$true) }
     $proxy = Api GET "servers/$($state.serverUuid)/proxy" $null
-    $proxyType = if ($proxy.type) { $proxy.type } else { $proxy.proxy.type }
+    $proxyType = $proxy.proxy_type
     if ("$proxyType".ToLowerInvariant() -ne 'none') { throw 'Coolify proxy is not confirmed disabled.' }
+    $validated=$false
+    for ($i=0;$i -lt 60;$i++) {
+        $server=Api GET "servers/$($state.serverUuid)" $null
+        if ($server.settings.is_reachable -and $server.settings.is_usable) { $validated=$true;break }
+        Start-Sleep -Seconds 3
+    }
+    if (-not $validated) { throw 'Coolify server validation did not establish a usable management host.' }
     $name = 'nuxt-layers-desktop-probe'
     if (-not $state.projectUuid) {
         if (@((Api GET 'projects' $null) | Where-Object name -eq $name).Count) { throw 'Existing project requires reconciliation.' }
@@ -57,6 +64,8 @@ services:
         $state.probeUuid=$service.uuid;$state.probeSha=$sha;Save
     }
     if ($state.probeSha -ne $sha) { throw 'Probe definition changed; reconcile explicitly.' }
+    $current=Api GET "services/$($state.probeUuid)" $null
+    if ($current.uuid -ne $state.probeUuid -or $current.name -ne $name) { throw 'Recorded probe identity differs.' }
     $null = Api POST "services/$($state.probeUuid)/start" $null
     $ready=$false
     for ($i=0;$i -lt 60;$i++) {

@@ -26,6 +26,7 @@ Containers use their explicitly assigned networks, not Windows loopback. Do not 
 - Object protection: scripts/invoke-desktop-object-backup.ps1 creates an encrypted stopped-provider snapshot and isolated restic restore; explicit maintenance outage and independent custody required. No cross-store atomicity.
 - File protection: scripts/invoke-desktop-file-backup.ps1; explicit protected restic repository, separate password file, consistent owner-approved export, independent empty restore destination.
 - Temporal credential lifecycle: get-desktop-credential-health.ps1 and rotate-desktop-temporal-security.ps1; explicit coordinated restart/trust change, no plaintext fallback.
+- Coolify local deployment: deploy-desktop-coolify-probe.ps1 verifies the fixed local resource and daemon-visible read-only bind; it is not a general tenant deployment API.
 - Maintenance: scripts/register-desktop-maintenance.ps1; protected local status file, daily configured backups, token refresh and periodic container/DNS/TLS observations. Missing observations or stale timestamps are unknown, not healthy.
 
 Native Debian/Coolify and future Hetzner deployment retain their independent manifests and procedures. Local credentials, development certificates and backup volumes must never be reused in production. No public endpoints, paid activation or production acceptance implied.

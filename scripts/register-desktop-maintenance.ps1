@@ -9,7 +9,13 @@ param([Parameter(Mandatory)][string]$ImageLock,
       [switch]$Remove)
 $ErrorActionPreference = 'Stop'
 $task = 'NuxtLayers-Desktop-Maintenance'
-if ($Remove) { Unregister-ScheduledTask -TaskName $task -Confirm:$false; return }
+$credentialTask='NuxtLayers-Desktop-CredentialMaintenance'
+if ($Remove) {
+    foreach ($name in @($task,$credentialTask)) {
+        if (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $name -Confirm:$false }
+    }
+    return
+}
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\operations'
 $null = New-Item -ItemType Directory -Force -Path $dir
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -35,4 +41,9 @@ $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -Ru
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 3650)
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 4)
 Register-ScheduledTask -TaskName $task -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+$credentialScript=Join-Path $PSScriptRoot 'invoke-desktop-credential-maintenance.ps1'
+$credentialAction=New-ScheduledTaskAction -Execute $pwsh -Argument "-NoProfile -NonInteractive -File `"$credentialScript`""
+$credentialTrigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10) -RepetitionDuration (New-TimeSpan -Days 3650)
+$credentialSettings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+Register-ScheduledTask -TaskName $credentialTask -Action $credentialAction -Trigger $credentialTrigger -Principal $principal -Settings $credentialSettings -Force | Out-Null
 Write-Host 'Local maintenance registered. Runs as the logged-on operator without elevating privileges; Docker must be available.'

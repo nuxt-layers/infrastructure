@@ -26,8 +26,9 @@ try {
         if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/enabled')) {
             try {
                 $result.temporalCertificates=@((& (Join-Path $PSScriptRoot 'get-desktop-credential-health.ps1')) | ConvertFrom-Json)
-                & (Join-Path $PSScriptRoot 'refresh-desktop-temporal-tokens.ps1')
-                $result.temporalTokens='refreshed'
+                $tokenTask=Get-ScheduledTaskInfo -TaskName 'NuxtLayers-Desktop-CredentialMaintenance'
+                if ($tokenTask.LastTaskResult -ne 0 -or $tokenTask.LastRunTime -lt (Get-Date).AddMinutes(-30)) { throw 'Credential maintenance stale or failed.' }
+                $result.temporalTokens='maintenance-observed'
             } catch { $result.temporalTokens='failed' }
         }
         try {

@@ -48,6 +48,8 @@ try {
         $c = @(docker inspect $id | Out-String | ConvertFrom-Json)[0]
         $mount = @($c.Mounts | Where-Object Destination -eq '/data')
         if ($mount.Count -ne 1 -or $mount[0].Type -ne 'volume' -or $mount[0].Name -ne 'nuxt-layers-development_object_data' -or $c.Config.Image -notmatch '@sha256:[a-f0-9]{64}$') { throw 'Unexpected object volume or provider image.' }
+        $marker=Join-Path $dir 'object-backup-restart-pending.json'
+        if (Test-Path -LiteralPath $marker) { throw 'Previous object-service restart intent requires reconciliation.' }
         $volume = $mount[0].Name
         $config = Join-Path $dir 's3.json'
         $stage = Join-Path $dir ('object-snapshot-'+[guid]::NewGuid().ToString('N'))
@@ -55,6 +57,7 @@ try {
         try {
             Copy-Item -LiteralPath $config -Destination (Join-Path $stage 's3.json')
             @{image=$c.Config.Image;format='seaweedfs-cold-v1';capturedAt=[datetime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'manifest.json') -Encoding utf8
+            @{containerId=$c.Id;image=$c.Config.Image;requestedAt=[datetime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding utf8
             try {
                 docker stop --time 90 $id | Out-Null
                 $stopped = @(docker inspect $id | Out-String | ConvertFrom-Json)[0]
@@ -64,6 +67,7 @@ try {
                 Restic $mounts @('backup','--tag',$tag,'/objects','/metadata')
             } finally {
                 docker start $id | Out-Null
+                Remove-Item -LiteralPath $marker -Force
             }
         } finally { Remove-Item -LiteralPath $stage -Recurse -Force }
         Write-Host 'Encrypted stopped-provider object snapshot completed; restoration and owner-level integrity remain unverified.'

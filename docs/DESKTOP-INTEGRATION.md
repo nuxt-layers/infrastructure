@@ -6,7 +6,7 @@ Enable local API access and create a team-scoped token with the minimum server/k
 
     .\scripts\register-desktop-coolify-host.ps1 -ApiToken (Read-Host -AsSecureString) -ExpectedHostFingerprint SHA256:<fingerprint> -AcceptManagementAuthority
 
-The API target is fixed loopback and redirects are forbidden. The operation persists resource identifiers, requests no installation or proxy start, and refuses ambiguous pre-existing resources. Confirm the server validation result in the UI; an asynchronous acknowledgement is not proof of a usable server. Do not deploy a resource until shared daemon bind-path and loopback-only deployment acceptance has succeeded. The initial administrator/token bootstrap remains an explicit local security decision. API references: https://coolify.io/docs/api/endpoints/servers/create-server and https://coolify.io/docs/api/endpoints/private-keys/create-private-key.
+The API target is fixed loopback and redirects are forbidden. The operation persists resource identifiers, requests no installation or proxy start, and refuses ambiguous pre-existing resources. Confirm the server validation result in the UI; an asynchronous acknowledgement is not proof of a usable server. Run deploy-desktop-coolify-probe.ps1 to exercise the fixed synthetic loopback deployment and verify the actual daemon bind path before deploying application workloads. The initial administrator/token bootstrap remains an explicit local security decision. API references: https://coolify.io/docs/api/endpoints/servers/create-server and https://coolify.io/docs/api/endpoints/private-keys/create-private-key.
 
 ## Object storage
 
