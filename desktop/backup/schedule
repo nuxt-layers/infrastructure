@@ -1,0 +1,38 @@
+#!/bin/sh
+# Runs as the existing postgres OS identity inside the Desktop database.
+# The initial operator backup seeds the success marker; never initialise a
+# repository or run a backup against the temporary initdb server.
+set -eu
+umask 077
+marker=/backup/.nuxt-layers-full-backup.epoch
+status=/backup/.nuxt-layers-maintenance.json
+publish() {
+    printf '{"observedAt":"%s","state":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" > "$status.next"
+    mv -f "$status.next" "$status"
+}
+while :; do
+    if ! pg_isready -q -h 127.0.0.1 -U "$PGBACKREST_PG1_USER"; then
+        publish waiting-for-database
+    elif [ ! -f "$marker" ]; then
+        publish waiting-for-initial-operator-backup
+    else
+        last=$(cat "$marker")
+        now=$(date +%s)
+        case "$last" in
+            ''|*[!0-9]*) publish invalid-success-marker; sleep 900; continue;;
+        esac
+        if [ "$last" -gt "$now" ]; then
+            publish clock-invalid
+        elif [ "$((now-last))" -ge 86400 ]; then
+            publish backup-running
+            if backrest check >/dev/null 2>&1 && backrest --type=full backup >/dev/null 2>&1; then
+                publish backup-completed-not-restore-verified
+            else
+                publish failed
+            fi
+        else
+            publish previous-backup-not-restore-verified
+        fi
+    fi
+    sleep 900
+done
