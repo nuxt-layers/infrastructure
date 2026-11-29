@@ -1,0 +1,106 @@
+# Persistent local development only. Import as a raw Compose resource in Coolify.
+# Absolute protected configuration paths are supplied by the local operator.
+services:
+  postgres-app:
+    image: nuxt-layers/postgres-extended:pg18-dev
+    pull_policy: never
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_preload_libraries=pg_textsearch,pg_cron", "-c", "cron.database_name=postgres", "-c", "cron.use_background_workers=on"]
+    environment:
+      POSTGRES_USER: nuxt_bootstrap
+      POSTGRES_PASSWORD_FILE: /run/secrets/app_password
+      POSTGRES_DB: nuxt_layers
+    volumes:
+      - app_data:/var/lib/postgresql
+      - ${LOCAL_CONFIG_DIR:?Required}/app-password:/run/secrets/app_password:ro
+    ports: ["127.0.0.1:5432:5432"]
+    networks: [application]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U nuxt_bootstrap -d nuxt_layers"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: &bounded
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  postgres-temporal:
+    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: temporal_bootstrap
+      POSTGRES_PASSWORD_FILE: /run/secrets/temporal_password
+      H1_MIGRATION: ${H1_MIGRATION:?Required}
+      H1_EXECUTION: ${H1_EXECUTION:?Required}
+      H1_VISIBILITY: ${H1_VISIBILITY:?Required}
+    volumes:
+      - temporal_data:/var/lib/postgresql
+      - ${LOCAL_CONFIG_DIR:?Required}/temporal-password:/run/secrets/temporal_password:ro
+      - ${LOCAL_CONFIG_DIR:?Required}/provision.sql:/docker-entrypoint-initdb.d/10-provision.sql:ro
+    networks: [persistence]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U temporal_bootstrap -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: *bounded
+  temporal:
+    image: temporalio/auto-setup:1.27.2@sha256:b44cbfeb43dbeae42db113b44fb8414c3452f05643b3d6b1592f955277d73526
+    restart: unless-stopped
+    depends_on:
+      postgres-temporal:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        export BIND_ON_IP=0.0.0.0
+        export TEMPORAL_BROADCAST_ADDRESS=$$(getent hosts "$$(hostname)" | awk 'NR==1 {print $$1}')
+        test -n "$$TEMPORAL_BROADCAST_ADDRESS"
+        dockerize -template /etc/temporal/config/config_template.yaml:/etc/temporal/config/docker.yaml
+        exec temporal-server --env docker start
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_SEEDS: postgres-temporal
+      POSTGRES_USER: temporal_execution
+      POSTGRES_PWD: ${H1_EXECUTION:?Required}
+      VISIBILITY_POSTGRES_USER: temporal_visibility_runtime
+      VISIBILITY_POSTGRES_PWD: ${H1_VISIBILITY:?Required}
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/config/dynamicconfig/development-sql.yaml
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CLI_ADDRESS: temporal:7233
+    volumes:
+      - ${LOCAL_CONFIG_DIR:?Required}/dynamicconfig:/etc/temporal/config/dynamicconfig:ro
+    ports: ["127.0.0.1:7233:7233"]
+    networks: [persistence, application]
+    logging: *bounded
+  seaweedfs:
+    image: ${SEAWEFS_IMAGE:?Reviewed digest required}
+    restart: unless-stopped
+    command: ["server", "-dir=/data", "-s3", "-s3.config=/run/config/s3.json", "-ip=seaweedfs", "-ip.bind=0.0.0.0", "-master.volumeSizeLimitMB=128"]
+    volumes:
+      - object_data:/data
+      - ${LOCAL_CONFIG_DIR:?Required}/s3.json:/run/config/s3.json:ro
+    ports: ["127.0.0.1:8333:8333"]
+    networks: [application]
+    logging: *bounded
+  mailpit:
+    image: ${MAILPIT_IMAGE:?Reviewed digest required}
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: "100"
+      MP_DATABASE: /data/mailpit.db
+    volumes: [mail_data:/data]
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+    networks: [application]
+    logging: *bounded
+networks:
+  application: {}
+  persistence:
+    internal: true
+volumes:
+  app_data: {}
+  temporal_data: {}
+  object_data: {}
+  mail_data: {}
