@@ -26,7 +26,7 @@ services:
     command: ["-conf", "/config/Corefile"]
     volumes:
       - "${DESKTOP_SUPPORT_DIR}/dns:/config:ro"
-    ports: ["127.0.0.1:5353:53/udp", "127.0.0.1:5353:53/tcp"]
+    ports: ["127.0.0.1:15353:53/udp", "127.0.0.1:15353:53/tcp"]
     networks: [ingress]
     mem_limit: 128m
     pids_limit: 64

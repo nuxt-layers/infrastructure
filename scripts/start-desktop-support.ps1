@@ -26,7 +26,7 @@ foreach ($name in @('routes','dns','certificates')) {
 @("DESKTOP_SUPPORT_DIR='$($dir.Replace('\','/'))'","TRAEFIK_IMAGE=$($lock.TRAEFIK_IMAGE)","COREDNS_IMAGE=$($lock.COREDNS_IMAGE)") | Set-Content -LiteralPath (Join-Path $dir 'support.env') -Encoding utf8
 $compose = @('compose','--project-name','nuxt-layers-support','--env-file',(Join-Path $dir 'support.env'),'-f',(Join-Path $root 'desktop/compose.support.yaml'))
 $config = (docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
-$expected = @{proxy=@('443:8443/tcp');dns=@('5353:53/udp','5353:53/tcp');site=@()}
+$expected = @{proxy=@('443:8443/tcp');dns=@('15353:53/udp','15353:53/tcp');site=@()}
 if (Compare-Object @($expected.Keys | Sort-Object) @($config.services.Keys | Sort-Object)) { throw 'Unexpected supporting services.' }
 foreach ($name in $expected.Keys) {
     $s = $config.services[$name]

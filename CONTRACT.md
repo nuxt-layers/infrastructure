@@ -11,7 +11,7 @@ Infrastructure is the host build and operational specification, not a Nuxt capab
 | S3 | http://127.0.0.1:8333 | Scoped bucket connection via new-desktop-object-owner.ps1 and object-owner.schema.json; operator credential is never a runtime consumer credential |
 | SMTP / mail inspection | 127.0.0.1:1025 / http://127.0.0.1:8025 | Synthetic mail only; no external relay or real personal data |
 | Ingress | https://ingress.development.test:443 | Explicit local CA trust, exact synthetic registry and revisioned operator route configuration; desired state is not applied Site Hosting evidence |
-| DNS | 127.0.0.1:5353 TCP/UDP | Synthetic development.test zone; explicit resolver |
+| DNS | 127.0.0.1:15353 TCP/UDP | Synthetic development.test zone; explicit resolver |
 | Coolify | http://127.0.0.1:8000 | Local authorised workstation infrastructure operators only; never application credentials |
 | Ontology | scripts/invoke-desktop-ontology.ps1 | Prepared or explicit-archive bounded network-disabled Jena invocation; owner-provided Turtle and SHACL, exit 2 means nonconformance |
 
