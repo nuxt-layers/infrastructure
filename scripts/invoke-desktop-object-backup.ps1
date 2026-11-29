@@ -44,6 +44,7 @@ try {
     $guard = [IO.File]::Open((Join-Path $dir 's3-provision.lock'),'OpenOrCreate','ReadWrite','None')
     try {
     if ($Operation -eq 'Backup') {
+        if (Test-Path -LiteralPath (Join-Path $dir 'object-control/profile.json')) { throw 'Automatic object snapshot profile is active. Use the approved scheduled window; explicitly reconcile the profile before manual snapshots.' }
         if (-not $AcceptObjectDowntime) { throw 'Explicit maintenance-window approval is required for a consistent stopped-provider snapshot.' }
         $ids = @(docker ps -q --filter 'label=com.docker.compose.project=nuxt-layers-development' --filter 'label=com.docker.compose.service=seaweedfs')
         if ($ids.Count -ne 1) { throw 'Exactly one running Desktop SeaweedFS service required.' }
