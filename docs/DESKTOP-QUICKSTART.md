@@ -67,6 +67,21 @@ Use the authority rotation option only with separate explicit trust-change appro
 
 **Development baseline, not full operational acceptance:** ingress renewal, cold SeaweedFS backup and interrupted object restart recovery are explicit operator actions. Add `-RunObjectBackup` only with configured approved downtime and repository. The previous Coolify daemon bind directory was observed without its ownership marker after a Windows restart; durable Coolify daemon-path reconciliation remains an unresolved gate. Do not depend on this installation for irreplaceable data or production. No full-stack acceptance is claimed. The full-stack verifier refuses success until outstanding lifecycle gates are implemented and accepted. Optional independent database restoration drill: add -RestoreDrill. Optional restic integrity checks: add -CheckFileRepository and -CheckObjectRepository.
 
+## Maintenance acceptance
+
+With the installed Docker Desktop backend running, execute:
+
+    .\scripts\verify-desktop-maintenance.ps1
+
+The default checks live worker confinement, fresh redacted observations, Temporal certificate health and encrypted pgBackRest repositories, then exercises the installed token and both database backup images and reviewed restic image in disposable network-disabled fixture containers. The fixtures use synthetic credentials/data and temporary filesystems only. The restic fixture may pull the reviewed digest if absent; the installed token/database images are reused by ID. No live backup timestamp, credential, database, network, volume, Windows task or unrelated workload is removed or reset. Live pgBackRest checks may exercise WAL archiving. Fixtures are labelled nuxt-layers.scope=maintenance-acceptance and removed by Docker on exit.
+
+The accelerated fixtures exercise repeated worker starts, scoped token signatures/claims and invalid-manifest rejection, real scheduled full backups and synthetic logical restoration, restic duplicate suppression, integrity and byte restoration. Only disposable success markers are aged to trigger the due-backup branch; no system clock changes or live schedule overrides. Continuous polling cadence, live server-side token authorisation, live scheduled backup evidence, independent repository custody and PITR are separate acceptance gates.
+
+    .\scripts\verify-desktop-maintenance.ps1 -ObservationsOnly
+    .\scripts\verify-desktop-maintenance.ps1 -Verbose
+
+The first command skips fixtures; the second enables isolated synthetic fixture diagnostics. PASS means the specified check produced evidence, FAIL causes a terminating error, and UNKNOWN is an unverified or unavailable gate. Add -RequireComplete to reject UNKNOWN as well. No successful fixture run establishes full operational acceptance; automatic ingress renewal and object backup/recovery, Coolify deployment persistence, certificate rotation and operational monitoring remain separate gates. Re-run observation-only checks after the normal ten-minute token and fifteen-minute database polling intervals to compare the live timestamps. Do not run global Docker pruning.
+
 ## Local consumers
 
 See [public connection contract](../CONTRACT.md), [consumers](DESKTOP-CONSUMERS.md), [authenticated Temporal](DESKTOP-TEMPORAL.md), [integration](DESKTOP-INTEGRATION.md), [backup](DESKTOP-BACKUP.md) and [ingress](DESKTOP-SUPPORT.md). Allocate credentials only for an artefact that needs them; never distribute bootstrap or control-plane credentials. The explicit operator maintenance command stores redacted observations in %LOCALAPPDATA%\NuxtLayers\operations\status.json. No synthetic result establishes production readiness or business correctness.
