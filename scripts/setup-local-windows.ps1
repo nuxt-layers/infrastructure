@@ -34,4 +34,29 @@ $s | Format-List
 foreach ($pair in @{Enabled='True';DefaultInboundAction='Block';DefaultOutboundAction='Allow';LoopbackEnabled='True';AllowHostPolicyMerge='False'}.GetEnumerator()) {
     if ([string]$s.($pair.Key) -ne $pair.Value) { throw "Effective Hyper-V policy mismatch: $($pair.Key)" }
 }
+
+# Explicit blocks discovered by independent LAN acceptance. Default inbound
+# Block alone does not override pre-existing allow rules.
+$blocks = @(
+    @{Name='NuxtInfrastructure-Block-RPC'; DisplayName='Nuxt Infrastructure - Block inbound RPC'; Protocol='TCP'; Ports=@('135')},
+    @{Name='NuxtInfrastructure-Block-NetBIOS'; DisplayName='Nuxt Infrastructure - Block inbound NetBIOS'; Protocol='UDP'; Ports=@('137','138')}
+)
+foreach ($block in $blocks) {
+    if ($Apply -and $PSCmdlet.ShouldProcess($block.Name, 'Ensure persistent inbound block')) {
+        $existing = Get-NetFirewallRule -PolicyStore PersistentStore -Name $block.Name -ErrorAction SilentlyContinue
+        if (-not $existing) {
+            New-NetFirewallRule -PolicyStore PersistentStore -Name $block.Name -DisplayName $block.DisplayName -Direction Inbound -Protocol $block.Protocol -LocalPort $block.Ports -Action Block -Profile Any | Out-Null
+        }
+    }
+    $rule = @(Get-NetFirewallRule -PolicyStore ActiveStore -Name $block.Name)
+    if ($rule.Count -ne 1 -or "$($rule[0].Enabled)" -ne 'True' -or "$($rule[0].Direction)" -ne 'Inbound' -or "$($rule[0].Action)" -ne 'Block' -or "$($rule[0].Profile)" -ne 'Any') {
+        throw "Effective firewall rule mismatch: $($block.Name)"
+    }
+    $port = Get-NetFirewallPortFilter -AssociatedNetFirewallRule $rule[0]
+    $address = Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $rule[0]
+    if ("$($port.Protocol)" -ne $block.Protocol -or (Compare-Object @($port.LocalPort | Sort-Object) @($block.Ports | Sort-Object)) -or "$($port.RemotePort)" -ne 'Any' -or "$($address.LocalAddress)" -ne 'Any' -or "$($address.RemoteAddress)" -ne 'Any') {
+        throw "Effective firewall filter mismatch: $($block.Name)"
+    }
+}
+
 Write-Host 'PASS: Windows baseline settings. Router, effective explicit allow rules, runtime NAT and external probes remain independent gates.'
