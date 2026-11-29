@@ -1,0 +1,4 @@
+# Linux runtime scripts must retain LF in Windows worktrees.
+*.sh text eol=lf
+desktop/backup/backrest text eol=lf
+desktop/backup/entrypoint text eol=lf

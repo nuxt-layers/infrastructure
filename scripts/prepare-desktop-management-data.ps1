@@ -20,7 +20,9 @@ foreach ($name in @('ssh','applications','databases','services','backups','image
     }
 }
 $script = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../desktop/management/prepare-data.sh') -Raw
-$script | docker run --rm -i --network none --read-only -v "${path}:/desktop-data" --entrypoint sh $lock.DOCKER_CLI_IMAGE -s
+$script = $script.Replace("`r`n","`n").Replace("`r","`n")
+# Pass the normalized script as a single argument, not a Windows text pipeline.
+docker run --rm --network none --read-only -v "${path}:/desktop-data" --entrypoint sh $lock.DOCKER_CLI_IMAGE -ec $script
 # Independently mount the exact path as a deployment would; do not infer host path identity.
 $observed = (docker run --rm --network none --read-only --mount "type=bind,src=$path/nuxt-layers-probe,dst=/probe,readonly" --entrypoint sh $lock.DOCKER_CLI_IMAGE -ec 'cat /probe/index.html' | Out-String).Trim()
 if ($observed -cne 'nuxt-layers-desktop-bind-probe-v1') { throw 'Daemon path is not visible to an independent container.' }
