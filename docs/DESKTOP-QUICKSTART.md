@@ -33,6 +33,16 @@ Start Docker Desktop. The provisioned containers are persistent and restart unle
 
 Optional independent database restoration drill: add -RestoreDrill. Optional full restic integrity checks: add -CheckFileRepository and -CheckObjectRepository. These are owner-executed, not previously run by the assistant.
 
+### Upgrade existing maintenance tasks without reprovisioning
+
+From the existing infrastructure checkout, in elevated native PowerShell 7 as the same operator:
+
+    .\scripts\register-desktop-maintenance.ps1 -UpdateLaunchOnly
+
+The command builds the checked-in GUI-subsystem launcher with the Windows inbox 64-bit .NET Framework C# compiler in the existing protected operations directory. It does not bypass application control or execution policy. If the compiler or launcher is blocked, stop and review the policy; do not relax it. It replaces only the two existing task actions, preserving credentials, backup configuration, principals, triggers and settings. A running task must finish before migration. An unexpected task action is refused.
+
+Owner acceptance: inspect both task actions and principals with Get-ScheduledTask, confirm the launcher path and unchanged Interactive/Limited principal, then observe a normal 10-minute credential cycle and 15-minute general maintenance cycle without a terminal flash. Check Get-ScheduledTaskInfo and Task Scheduler Operational events for actual exit results, and check protected status/credential health. The launcher waits for PowerShell and returns its exit code; process creation remains auditable. No container restart or full provisioning is needed.
+
 ## Local consumers
 
 See [public connection contract](../CONTRACT.md), [consumers](DESKTOP-CONSUMERS.md), [authenticated Temporal](DESKTOP-TEMPORAL.md), [integration](DESKTOP-INTEGRATION.md), [backup](DESKTOP-BACKUP.md) and [ingress](DESKTOP-SUPPORT.md). Allocate credentials only for an artefact that needs them; never distribute bootstrap or control-plane credentials. The maintenance task stores redacted observations in %LOCALAPPDATA%\NuxtLayers\operations\status.json. No synthetic result establishes production readiness or business correctness.
