@@ -33,7 +33,8 @@ if ($ids.Count) {
     docker stop --time 60 $ids[0] | Out-Null
     docker rm $ids[0] | Out-Null
 }
-if (Test-Path -LiteralPath (Join-Path $support 'routes-write.guard')) { throw 'Ingress writer guard remains; reconcile interrupted writes before starting worker.' }
+$guard=Join-Path $support 'routes-write.guard'
+if ((Test-Path -LiteralPath $guard) -and [IO.File]::ReadAllText($guard) -cne 'worker') { throw 'Host or unowned ingress writer guard remains; reconcile interrupted writes before starting worker.' }
 $status=Join-Path $state 'status.json'
 if (Test-Path -LiteralPath $status) { Remove-Item -LiteralPath $status -Force }
 docker run -d --pull never --name $name --label 'com.docker.compose.project=nuxt-layers-maintenance' --label 'com.docker.compose.service=ingress-renewal' --label 'nuxt-layers.scope=desktop-ingress-maintenance' --restart unless-stopped --init --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 128 --tmpfs '/tmp:rw,nosuid,nodev,size=64m' -e HOME=/tmp -e POWERSHELL_TELEMETRY_OPTOUT=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e NUXT_LAYERS_INGRESS_WORKER=1 --log-opt max-size=10m --log-opt max-file=3 @mounts --entrypoint pwsh $image -NoLogo -NoProfile -NonInteractive -File /worker/loop.ps1 | Out-Null
