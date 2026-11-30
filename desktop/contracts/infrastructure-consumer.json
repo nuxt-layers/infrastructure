@@ -274,8 +274,10 @@
         "policy": "desktop/time/policy.json",
         "statusScript": "scripts/get-desktop-utc-status.ps1",
         "publisherScript": "scripts/publish-desktop-utc-status.ps1",
-        "consumerPath": "operations/utc/consumer/status.json",
-        "readOnly": true
+        "consumerPath": "%ProgramData%/NuxtLayers-UTC/consumer/status.json",
+        "readOnly": true,
+        "stateRootEnvironmentVariable": "ProgramData",
+        "stateRootRelativePath": "NuxtLayers-UTC"
       },
       "provision": {
         "script": "scripts/enable-desktop-utc.ps1",
@@ -283,12 +285,13 @@
           "BaseImage",
           "ChronyVersion",
           "ApprovalReference",
+          "ConsumerSid",
           "AcceptHostTimeChange"
         ]
       },
       "connection": {
         "schema": "desktop/contracts/utc-assurance.schema.json",
-        "relativeDirectory": "operations/utc/consumer",
+        "relativeDirectory": "consumer",
         "files": [
           "status.json"
         ]
@@ -298,7 +301,8 @@
         "independent NTS packet evidence plus native and Docker VM clock bounds",
         "host publishes atomically; scoped consumers receive read-only evidence, no Docker or time-service control",
         "missing, expired, contradictory, degraded or holdover evidence is not trusted",
-        "domain-specific minimum assurance remains a host/domain decision"
+        "domain-specific minimum assurance remains a host/domain decision",
+        "resource-specific ProgramData root overrides the general LOCALAPPDATA root; explicitly nominated Windows reader SID receives read-and-execute only; operator process is elevated"
       ],
       "acceptance": [
         "UTC-01",
@@ -325,6 +329,7 @@
     "utcPublisher": "scripts/publish-desktop-utc-status.ps1",
     "utcVerifier": "scripts/verify-desktop-utc.ps1",
     "utcRecoveryVerifier": "scripts/verify-desktop-utc-recovery.ps1",
-    "utcFailoverVerifier": "scripts/verify-desktop-utc-failover.ps1"
+    "utcFailoverVerifier": "scripts/verify-desktop-utc-failover.ps1",
+    "utcRestore": "scripts/restore-desktop-utc.ps1"
   }
 }
