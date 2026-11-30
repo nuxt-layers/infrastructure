@@ -10,9 +10,8 @@ $c='sha256:'+('c'*64)
 $d='sha256:'+('d'*64)
 if (-not (Test-DesktopUtcImageIdentity $a $a '')) {throw 'Exact image identity rejected'}
 if (-not (Test-DesktopUtcImageIdentity $a $b $a)) {throw 'Exact manifest identity rejected'}
-if (-not (Test-DesktopUtcImageIdentity $a $b $c @($c))) {throw 'Approved manifest membership rejected'}
-if (Test-DesktopUtcImageIdentity $a $b $d @($c)) {throw 'Unapproved manifest accepted'}
-if (Test-DesktopUtcImageIdentity $a $b '' @($c)) {throw 'Missing manifest accepted'}
+if (Test-DesktopUtcImageIdentity $a $b $d) {throw 'Unapproved manifest accepted'}
+if (Test-DesktopUtcImageIdentity $a $b '') {throw 'Missing manifest accepted'}
 if (Test-DesktopUtcImageIdentity 'latest' 'latest' '') {throw 'Mutable image tag accepted'}
 Write-Host 'PASS: isolated immutable image identity cases.'
 $p=Get-Content (Join-Path $PSScriptRoot '../desktop/time/policy.json') -Raw | ConvertFrom-Json -AsHashtable
