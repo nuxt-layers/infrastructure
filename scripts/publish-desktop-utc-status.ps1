@@ -8,6 +8,10 @@ $root=Get-DesktopUtcRoot
 $dir=Join-Path $root 'consumer'
 Assert-DesktopUtcDirectory $root
 Assert-DesktopUtcDirectory $dir
+$private=Join-Path $root 'private'
+Assert-DesktopUtcDirectory $private
+$lock=[IO.File]::Open((Join-Path $private 'publisher.lock'),'OpenOrCreate','ReadWrite','None')
+try {
 $target=Join-Path $dir 'status.json'
 $schema=Join-Path $PSScriptRoot '../desktop/contracts/utc-assurance.schema.json'
 $heartbeat=[Diagnostics.Stopwatch]::StartNew()
@@ -33,3 +37,4 @@ do {
     }
     if ($Continuous) {Start-Sleep -Seconds 3}
 } while ($Continuous)
+} finally {$lock.Dispose()}

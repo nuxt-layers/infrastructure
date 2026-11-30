@@ -6,6 +6,7 @@ $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 if (-not $AcceptHostTimeChange) {throw 'Explicit approval required to restore host time policy.'}
 . (Join-Path $PSScriptRoot 'desktop-utc-state.ps1')
+. (Join-Path $PSScriptRoot 'desktop-utc-publisher-task.ps1')
 $root=Get-DesktopUtcRoot
 $state=Join-Path $root 'private'
 Assert-DesktopUtcDirectory $root
@@ -19,7 +20,17 @@ if ($b.service.StartMode -notin @('Auto','Manual','Disabled') -or $b.service.Sta
 $name='nuxt-layers-utc-witness'
 $ids=@(docker ps -a --filter "name=^/${name}$" --format '{{.ID}}')
 if ($ids.Count -gt 1 -or ($ids.Count -eq 1 -and (docker inspect --format '{{index .Config.Labels "nuxt-layers.owner"}}' $ids[0]).Trim() -ne 'utc-witness')) {throw 'Unrelated witness container; refuse removal.'}
-# Invalidate evidence before restoring native time. Stop the publisher separately.
+# Retire the owned automatic task before invalidating evidence. Manual publishers must be stopped.
+Remove-DesktopUtcPublisherTask
+$deadline=[Diagnostics.Stopwatch]::StartNew()
+$lock=$null
+do {
+    try {$lock=[IO.File]::Open((Join-Path $state 'publisher.lock'),'OpenOrCreate','ReadWrite','None')}
+    catch [IO.IOException] {Start-Sleep -Milliseconds 250}
+} until ($lock -or $deadline.Elapsed.TotalSeconds -ge 15)
+if (-not $lock) {throw 'Publisher still active. Stop manual publication before restoring native policy.'}
+try {
+# Invalidate evidence before restoring native time.
 Remove-Item -LiteralPath (Join-Path $state 'applied.json') -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath (Join-Path $root 'consumer/status.json') -ErrorAction SilentlyContinue
 if ($ids.Count -eq 1) {docker rm -f $ids[0] | Out-Null}
@@ -45,3 +56,4 @@ $actual=Get-CimInstance Win32_Service -Filter "Name='W32Time'"
 if ($actual.StartMode -ne $b.service.StartMode -or $actual.State -ne $b.service.State) {throw 'Restored Windows service state differs.'}
 Move-Item -LiteralPath $rollback -Destination (Join-Path $state ('restored-'+[guid]::NewGuid().ToString()+'.json'))
 Write-Host 'PASS: original Windows Time settings and service state restored; UTC assurance invalidated. Original clock synchronisation is not independently verified.'
+} finally {$lock.Dispose()}
