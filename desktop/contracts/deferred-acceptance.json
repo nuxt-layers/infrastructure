@@ -128,7 +128,7 @@
       "milestone": "artefact-integration",
       "owner": "Infrastructure",
       "criterion": "Approved native time policy, live authenticated NTS witness, both Windows and Docker VM clock quality, evidence freshness, failure/recovery and source failover",
-      "procedure": "enable-desktop-utc.ps1; verify-desktop-utc.ps1; verify-desktop-utc-recovery.ps1; live peer failover observation",
+      "procedure": "enable-desktop-utc.ps1; verify-desktop-utc.ps1; verify-desktop-utc-failover.ps1; verify-desktop-utc-recovery.ps1",
       "state": "deferred"
     }
   ]
