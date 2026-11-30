@@ -72,8 +72,8 @@ $acl.SetOwner($admin)
 Set-Acl -LiteralPath $executables -AclObject $acl
 $entry=Join-Path $runtime 'scripts/run-desktop-utc-publisher.ps1'
 $action=New-ScheduledTaskAction -Execute $pwsh -Argument ('-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File "'+$entry+'"') -WorkingDirectory $runtime
-$repeat=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
-$repeat.Repetition.Interval='PT1M'
+$repeat=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
+if (-not $repeat.Repetition -or $repeat.Repetition.Interval -ne 'PT1M') {throw 'Scheduler did not create the required minute repetition pattern.'}
 $repeat.Repetition.StopAtDurationEnd=$false
 # No Duration: repeat indefinitely; IgnoreNew prevents duplicate instances.
 $triggers=@((New-ScheduledTaskTrigger -AtLogOn -User $identity.Name),$repeat)
