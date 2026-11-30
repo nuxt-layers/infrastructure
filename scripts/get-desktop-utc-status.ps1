@@ -17,6 +17,8 @@ $e=[ordered]@{
 }
 $q=@{policyApplied=$false;nativeVerified=$false;witnessAuthenticated=$false;consistent=$false;leapNormal=$false;reachable=$false}
 $inv=[Globalization.CultureInfo]::InvariantCulture
+$startedAt=[datetimeoffset]::UtcNow
+$observationTimer=[Diagnostics.Stopwatch]::StartNew()
 function Number([string]$s) { $v=[double]::Parse($s,$inv); if (-not [double]::IsFinite($v)) {throw 'Nonfinite observation'}; return $v }
 function Read-Docker([string[]]$ArgsList) {
     $result=@(docker exec nuxt-layers-utc-witness @ArgsList)
@@ -96,7 +98,14 @@ try {
     Write-Verbose $_.Exception.Message
 }
 $now=[datetimeoffset]::UtcNow
-$e.observedAt=$now.ToString('o')
+$elapsed=$observationTimer.Elapsed.TotalSeconds
+$e.observedAt=$startedAt.ToString('o')
+if ($e.state -eq 'synchronised') {
+    $remaining=[math]::Min($p.validForSeconds,[math]::Min($p.maxWitnessAgeSeconds-$e.ageSeconds,$p.maxNativeAgeSeconds-$e.nativeAgeSeconds))-$elapsed
+    if ($remaining -le 0 -or [math]::Abs(($now-$startedAt).TotalSeconds-$elapsed) -gt 0.05) {
+        $e.state='unavailable'
+        $e.reason='observation-expired-or-clock-changed'
+    } else {$e.validUntil=$now.AddSeconds($remaining).ToString('o')}
+}
 $e.trusted=$e.state -eq 'synchronised'
-if ($e.trusted) {$e.validUntil=$now.AddSeconds([math]::Min($p.validForSeconds,[math]::Min($p.maxWitnessAgeSeconds-$e.ageSeconds,$p.maxNativeAgeSeconds-$e.nativeAgeSeconds))).ToString('o')}
 $e | ConvertTo-Json -Depth 5
