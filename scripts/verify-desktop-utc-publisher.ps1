@@ -47,7 +47,7 @@ try {
         Write-Host ("Expiry [{0:F0}s/40s]: waiting for the last observation to expire." -f $timer.Elapsed.TotalSeconds)
         Start-Sleep -Seconds 2
     } while ($timer.Elapsed.TotalSeconds -lt 40)
-    if (Test-Fresh (Read-Evidence)) {throw 'Trusted evidence remained fresh after publisher interruption.'}
+    if ((Get-DesktopUtcPublisherTask).State -eq 'Running' -or (Test-Fresh (Read-Evidence))) {throw 'Publisher did not stop or trusted evidence remained fresh after interruption.'}
     Write-Host 'PASS: interrupted publication cannot renew trusted evidence.'
 } finally {
     Enable-ScheduledTask -InputObject (Get-DesktopUtcPublisherTask) | Out-Null
