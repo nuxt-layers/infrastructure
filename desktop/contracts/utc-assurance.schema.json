@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Desktop UTC assurance evidence v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "environment": {
+      "const": "docker-desktop-development"
+    },
+    "hostIdentity": {
+      "type": "string",
+      "minLength": 1
+    },
+    "desiredPolicyRevision": {
+      "type": "string"
+    },
+    "appliedPolicyRevision": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "requestedSources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "requestedWitnessSources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1
+    },
+    "appliedSource": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "witnessSource": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "nativeAuthentication": {
+      "const": "unverified"
+    },
+    "witnessAuthentication": {
+      "enum": [
+        "unverified",
+        "nts"
+      ]
+    },
+    "state": {
+      "enum": [
+        "synchronised",
+        "degraded",
+        "holdover",
+        "unavailable"
+      ]
+    },
+    "reason": {
+      "type": "string"
+    },
+    "observedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "validUntil": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "lastTrustedSynchronisation": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "nativeAgeSeconds": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "ageSeconds": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "offsetMilliseconds": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "containerOffsetMilliseconds": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "uncertaintyMilliseconds": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "driftPpm": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "skewPpm": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "leapPolicy": {
+      "const": "unsmeared-utc"
+    },
+    "trusted": {
+      "type": "boolean"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "trusted": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "const": "synchronised"
+          },
+          "validUntil": {
+            "type": "string"
+          },
+          "witnessAuthentication": {
+            "const": "nts"
+          },
+          "appliedPolicyRevision": {
+            "type": "string"
+          },
+          "appliedSource": {
+            "type": "string"
+          },
+          "witnessSource": {
+            "type": "string"
+          },
+          "lastTrustedSynchronisation": {
+            "type": "string"
+          },
+          "ageSeconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "nativeAgeSeconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "offsetMilliseconds": {
+            "type": "number"
+          },
+          "containerOffsetMilliseconds": {
+            "type": "number"
+          },
+          "uncertaintyMilliseconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "driftPpm": {
+            "type": "number"
+          },
+          "skewPpm": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "state": {
+            "enum": [
+              "degraded",
+              "holdover",
+              "unavailable"
+            ]
+          },
+          "validUntil": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ],
+  "required": [
+    "schemaVersion",
+    "environment",
+    "hostIdentity",
+    "desiredPolicyRevision",
+    "appliedPolicyRevision",
+    "requestedSources",
+    "requestedWitnessSources",
+    "appliedSource",
+    "witnessSource",
+    "nativeAuthentication",
+    "witnessAuthentication",
+    "state",
+    "reason",
+    "observedAt",
+    "validUntil",
+    "lastTrustedSynchronisation",
+    "nativeAgeSeconds",
+    "ageSeconds",
+    "offsetMilliseconds",
+    "containerOffsetMilliseconds",
+    "uncertaintyMilliseconds",
+    "driftPpm",
+    "skewPpm",
+    "leapPolicy",
+    "trusted"
+  ]
+}
