@@ -39,7 +39,7 @@ try {
     $nativeError=[regex]::Match($native,'(?im)^Last Sync Error:\s*0\b')
     $nativeState=[regex]::Match($native,'(?im)^State Machine:\s*2\b')
     if ($age.Success) {$e.nativeAgeSeconds=Number $age.Groups[1].Value}
-    $q.nativeVerified=($reg.Type -eq 'NTP' -and ($configured -join ',') -ceq ($expected -join ',') -and $e.appliedSource -in $p.windowsPeers -and (Get-Service W32Time).Status -eq 'Running' -and $age.Success -and $nativeLeap.Success -and $nativeError.Success -and $nativeState.Success)
+    $q.nativeVerified=(-not (Test-Path 'HKLM:\SOFTWARE\Policies\Microsoft\W32Time') -and $reg.Type -eq 'NTP' -and ($configured -join ',') -ceq ($expected -join ',') -and $e.appliedSource -in $p.windowsPeers -and (Get-Service W32Time).Status -eq 'Running' -and $age.Success -and $nativeLeap.Success -and $nativeError.Success -and $nativeState.Success)
     if (-not $q.nativeVerified) {throw 'Native synchronisation not verified'}
     $sources=Read-Docker @('chronyc','-c','-n','sources')
     $selected=@($sources -split '\r?\n' | Where-Object {$_ -match '^\^,\*,'})
@@ -77,9 +77,10 @@ try {
     $delay=Number $t[10]; $dispersion=Number $t[11]
     if ($delay -lt 0 -or $dispersion -lt 0) {throw 'Invalid root uncertainty'}
     $e.uncertaintyMilliseconds=($delay/2+$dispersion)*1000+$sw.Elapsed.TotalMilliseconds/2+2+[math]::Max(0,$e.ageSeconds)*$e.skewPpm/1000
+    # Both Windows and Linux VM clocks must meet the development quality limit.
     $q.leapNormal=$t[13] -eq 'Normal' -and (Number $t[2]) -ge 1 -and (Number $t[2]) -le 15
     $second=@((Read-Docker @('chronyc','-c','-n','sources')) -split '\r?\n' | Where-Object {$_ -match '^\^,\*,'})
-    $q.consistent=$second.Count -eq 1 -and $second[0].Split(',')[2] -ceq $ip -and $t[1] -ceq $ip
+    $q.consistent=[math]::Abs($e.containerOffsetMilliseconds) -le $p.maxOffsetMilliseconds -and $second.Count -eq 1 -and $second[0].Split(',')[2] -ceq $ip -and $t[1] -ceq $ip
     foreach ($key in @('nativeAgeSeconds','ageSeconds','offsetMilliseconds','uncertaintyMilliseconds','skewPpm')) {$q[$key]=$e[$key]}
     $e.state=Get-UtcQualityState $p $q
     $e.reason=if ($e.state -eq 'synchronised') {'native-policy-and-authenticated-witness'} else {'quality-or-freshness-insufficient'}
