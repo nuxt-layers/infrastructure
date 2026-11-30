@@ -78,7 +78,7 @@ try {
     $packet=Read-Docker @('chronyc','-n','ntpdata',$ip)
     $auth=Read-Docker @('chronyc','-n','authdata')
     $authRows=@($auth -split '\r?\n' | Where-Object {$_ -match ('^\s*'+[regex]::Escape($ip)+'\s+NTS\s+')})
-    $q.witnessAuthenticated=$authRows.Count -eq 1 -and $packet -match '(?im)^Authenticated\s*:\s*Yes\s*
+    $q.witnessAuthenticated=$authRows.Count -eq 1 -and $packet -match '(?im)^Authenticated\s*:\s*Yes\s*$'
     if (-not $q.witnessAuthenticated) {throw 'Witness packet not authenticated'}
     $e.witnessAuthentication='nts'
     $q.reachable=$s[5] -match '^[0-7]{1,3}$' -and (([Convert]::ToInt32($s[5],8) -band 1) -eq 1)
@@ -100,7 +100,9 @@ try {
     $e.skewPpm=Number $t[9]
     # chrony CSV current correction is positive when the local clock is slow.
     $e.containerOffsetMilliseconds=-(Number $t[4])*1000
-    $e.ageSeconds=[math]::Max($vmSeconds-$referenceSeconds-$e.containerOffsetMilliseconds/1000, (Number $s[6]))
+    $referenceAge=$vmSeconds-$referenceSeconds-$e.containerOffsetMilliseconds/1000
+    if ($referenceAge -lt 0) {throw 'Witness reference timestamp is in the future'}
+    $e.ageSeconds=[math]::Max($referenceAge,(Number $s[6]))
     $midpoint=($before.ToUnixTimeMilliseconds()+$after.ToUnixTimeMilliseconds())/2
     $e.offsetMilliseconds=$midpoint-$vmSeconds*1000+$e.containerOffsetMilliseconds
     $delay=Number $t[10]; $dispersion=Number $t[11]
@@ -115,59 +117,6 @@ try {
     Write-Verbose ('Quality checks: '+($q | ConvertTo-Json -Compress))
     $e.reason=if ($e.state -eq 'synchronised') {'native-policy-and-authenticated-witness'} else {'quality-or-freshness-insufficient'}
     if ($q.consistent -and $q.witnessAuthenticated -and $q.leapNormal -and $e.ageSeconds -ge 0 -and $e.ageSeconds -le $p.maxHoldoverSeconds) {$e.lastTrustedSynchronisation=[datetimeoffset]::FromUnixTimeMilliseconds([long]($referenceSeconds*1000)).ToString('o')}
-} catch {
-    $e.state='unavailable'
-    $e.reason='observation-failed-or-unverified'
-    Write-Verbose $_.Exception.Message
-}
-$now=[datetimeoffset]::UtcNow
-$elapsed=$observationTimer.Elapsed.TotalSeconds
-$e.observedAt=$startedAt.ToString('o')
-if ($e.state -eq 'synchronised') {
-    $remaining=[math]::Min($p.validForSeconds,[math]::Min($p.maxWitnessAgeSeconds-$e.ageSeconds,$p.maxNativeAgeSeconds-$e.nativeAgeSeconds))-$elapsed
-    if ($remaining -le 0 -or [math]::Abs(($now-$startedAt).TotalSeconds-$elapsed) -gt 0.05) {
-        $e.state='unavailable'
-        $e.reason='observation-expired-or-clock-changed'
-    } else {$e.validUntil=$now.AddSeconds($remaining).ToString('o')}
-}
-$e.trusted=$e.state -eq 'synchronised'
-$e | ConvertTo-Json -Depth 5
-
-    if (-not $q.witnessAuthenticated) {throw 'Witness packet not authenticated'}
-    $e.witnessAuthentication='nts'
-    $q.reachable=$s[5] -match '^[0-7]{1,3}$' -and (([Convert]::ToInt32($s[5],8) -band 1) -eq 1)
-    # Bound Windows-to-VM clock comparison by the measured call interval.
-    $before=[datetimeoffset]::UtcNow
-    $sw=[Diagnostics.Stopwatch]::StartNew()
-    $raw=Read-Docker @('sh','-c','chronyc -c -n tracking && date +%s.%N')
-    $sw.Stop()
-    $after=[datetimeoffset]::UtcNow
-    $rows=$raw -split '\r?\n'
-    if ($rows.Count -ne 2) {throw 'Invalid tracking report'}
-    $t=$rows[0].Split(',')
-    if ($t.Count -ne 14) {throw 'Unknown chrony tracking format'}
-    $vmSeconds=Number $rows[1]
-    $wallMs=($after-$before).TotalMilliseconds
-    if ($wallMs -lt 0 -or [math]::Abs($wallMs-$sw.Elapsed.TotalMilliseconds) -gt 50) {throw 'Host clock changed during observation'}
-    $referenceSeconds=Number $t[3]
-    $e.driftPpm=Number $t[7]
-    $e.skewPpm=Number $t[9]
-    # chrony CSV current correction is positive when the local clock is slow.
-    $e.containerOffsetMilliseconds=-(Number $t[4])*1000
-    $e.ageSeconds=[math]::Max($vmSeconds-$referenceSeconds-$e.containerOffsetMilliseconds/1000, (Number $s[6]))
-    $midpoint=($before.ToUnixTimeMilliseconds()+$after.ToUnixTimeMilliseconds())/2
-    $e.offsetMilliseconds=$midpoint-$vmSeconds*1000+$e.containerOffsetMilliseconds
-    $delay=Number $t[10]; $dispersion=Number $t[11]
-    if ($delay -lt 0 -or $dispersion -lt 0) {throw 'Invalid root uncertainty'}
-    $e.uncertaintyMilliseconds=($delay/2+$dispersion)*1000+$sw.Elapsed.TotalMilliseconds/2+2+[math]::Max(0,$e.ageSeconds)*$e.skewPpm/1000
-    # Both Windows and Linux VM clocks must meet the development quality limit.
-    $q.leapNormal=$t[13] -eq 'Normal' -and (Number $t[2]) -ge 1 -and (Number $t[2]) -le 15
-    $second=@((Read-Docker @('chronyc','-c','-n','sources')) -split '\r?\n' | Where-Object {$_ -match '^\^,\*,'})
-    $q.consistent=[math]::Abs($e.containerOffsetMilliseconds) -le $p.maxOffsetMilliseconds -and $second.Count -eq 1 -and $second[0].Split(',')[2] -ceq $ip -and $t[1] -ceq $ip
-    foreach ($key in @('nativeAgeSeconds','ageSeconds','offsetMilliseconds','uncertaintyMilliseconds','skewPpm')) {$q[$key]=$e[$key]}
-    $e.state=Get-UtcQualityState $p $q
-    $e.reason=if ($e.state -eq 'synchronised') {'native-policy-and-authenticated-witness'} else {'quality-or-freshness-insufficient'}
-    if ($q.consistent -and $q.witnessAuthenticated -and $q.leapNormal -and $e.ageSeconds -ge 0) {$e.lastTrustedSynchronisation=[datetimeoffset]::FromUnixTimeMilliseconds([long]($referenceSeconds*1000)).ToString('o')}
 } catch {
     $e.state='unavailable'
     $e.reason='observation-failed-or-unverified'
