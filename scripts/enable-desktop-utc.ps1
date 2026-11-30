@@ -1,0 +1,41 @@
+#Requires -Version 7
+#Requires -RunAsAdministrator
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$BaseImage,
+    [Parameter(Mandatory)][string]$ChronyVersion,
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ApprovalReference,
+    [switch]$AcceptHostTimeChange
+)
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$true
+if (-not $AcceptHostTimeChange) { throw 'Explicit approval of host time policy required.' }
+if ($BaseImage -notmatch '^debian:[a-zA-Z0-9._-]+@sha256:[a-f0-9]{64}$' -or $ChronyVersion -notmatch '^[0-9][a-zA-Z0-9.+:~\-]+$') { throw 'Reviewed Debian base digest and exact chrony package version required.' }
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
+if ((Get-CimInstance Win32_ComputerSystem).PartOfDomain) { throw 'Domain-managed Windows time policy is not supported by this procedure.' }
+if (Test-Path 'HKLM:\SOFTWARE\Policies\Microsoft\W32Time') { throw 'Group-policy-managed time configuration requires its own operator procedure.' }
+$dir=Join-Path $PSScriptRoot '../desktop/time'
+$policy=Get-Content (Join-Path $dir 'policy.json') -Raw | ConvertFrom-Json
+$state=Join-Path $env:LOCALAPPDATA 'NuxtLayers/operations/utc'
+New-Item -ItemType Directory -Force $state | Out-Null
+# Build before touching native time or the running witness.
+docker build --build-arg "BASE_IMAGE=$BaseImage" --build-arg "CHRONY_VERSION=$ChronyVersion" -t nuxt-layers-utc-witness:local $dir
+$image=(docker image inspect nuxt-layers-utc-witness:local --format '{{.Id}}').Trim()
+$name='nuxt-layers-utc-witness'
+$old=@(docker ps -a --filter "name=^/${name}$" --format '{{.ID}}')
+if ($old.Count) {
+    if ($old.Count -ne 1 -or (docker inspect --format '{{index .Config.Labels "nuxt-layers.owner"}}' $old[0]).Trim() -ne 'utc-witness') { throw 'Existing container is not owned by UTC witness.' }
+    docker rm -f $old[0] | Out-Null
+}
+docker run -d --name $name --label nuxt-layers.owner=utc-witness --label "nuxt-layers.policy=$($policy.revision)" --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /run/chrony:rw,noexec,nosuid,size=1m --tmpfs /var/lib/chrony:rw,noexec,nosuid,size=1m $image | Out-Null
+# Retain native policy evidence before modifying a workstation time service.
+$prior=Join-Path $state ('prior-'+[guid]::NewGuid().ToString()+'.txt')
+w32tm /query /configuration | Set-Content -LiteralPath $prior
+$peers=($policy.windowsPeers | ForEach-Object { "$_,0x8" }) -join ' '
+Set-Service W32Time -StartupType Automatic
+Start-Service W32Time
+w32tm /config "/manualpeerlist:$peers" /syncfromflags:manual /update | Out-Host
+$record=[ordered]@{schemaVersion=1;revision=$policy.revision;policyHash=(Get-FileHash (Join-Path $dir 'policy.json') -Algorithm SHA256).Hash;imageId=$image;approvalReference=$ApprovalReference;operator=[Environment]::UserName;configuredAt=[datetime]::UtcNow.ToString('o')}
+$record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $state 'applied.json')
+w32tm /resync /rediscover | Out-Host
+Write-Host 'Configuration applied; verified UTC requires get-desktop-utc-status.ps1 and live acceptance.'
