@@ -40,7 +40,7 @@ if ($old.Count) {
     if ($old.Count -ne 1 -or (docker inspect --format '{{index .Config.Labels "nuxt-layers.owner"}}' $old[0]).Trim() -ne 'utc-witness') { throw 'Existing container is not owned by UTC witness.' }
     throw 'Existing witness requires explicit rollback or operator reconciliation.'
 }
-docker run -d --name $name --label nuxt-layers.owner=utc-witness --label "nuxt-layers.policy=$($policy.revision)" --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /run/chrony:rw,noexec,nosuid,size=1m --tmpfs /var/lib/chrony:rw,noexec,nosuid,size=1m $image | Out-Null
+docker run -d --name $name --label nuxt-layers.owner=utc-witness --label "nuxt-layers.policy=$($policy.revision)" --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /run/chrony:rw,noexec,nosuid,nodev,size=1m,mode=0700,uid=0,gid=0 --tmpfs /var/lib/chrony:rw,noexec,nosuid,nodev,size=1m,mode=0700,uid=0,gid=0 $image | Out-Null
 # Confirm the isolated witness daemon actually starts before modifying Windows Time.
 try {
     Start-Sleep -Seconds 3
