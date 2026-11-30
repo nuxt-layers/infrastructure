@@ -43,7 +43,7 @@ if ($old.Count) {
     $existing=@(docker inspect $old[0] | ConvertFrom-Json)[0]
     if ($existing.Config.Labels.'nuxt-layers.owner' -cne 'utc-witness' -or
         $existing.Config.Labels.'nuxt-layers.policy' -cne $policy.revision -or
-        -not (Confirm-DesktopUtcImageIdentity $image $existing) -or -not $existing.State.Running -or
+        -not (Confirm-DesktopUtcImageViaProbe $image $existing) -or -not $existing.State.Running -or
         $existing.HostConfig.Privileged -or -not $existing.HostConfig.ReadonlyRootfs -or
         'ALL' -notin $existing.HostConfig.CapDrop -or $existing.HostConfig.CapAdd -or
         $existing.HostConfig.PortBindings -and @($existing.HostConfig.PortBindings.PSObject.Properties).Count -gt 0 -or
@@ -60,7 +60,7 @@ try {
     Start-Sleep -Seconds 3
     docker exec $name chronyc tracking | Out-Host
     $running=(docker inspect $name | Out-String) | ConvertFrom-Json -NoEnumerate
-    if ($running.Count -ne 1 -or -not (Confirm-DesktopUtcImageIdentity $image $running[0])) {throw 'Running witness does not match reviewed image'}
+    if ($running.Count -ne 1 -or -not (Confirm-DesktopUtcImageViaProbe $image $running[0])) {throw 'Running witness does not match reviewed image'}
     # Save the immutable platform manifest where available; avoid future index/attestation churn.
     if ($running[0].ImageManifestDescriptor.Digest -cmatch '^sha256:[a-f0-9]{64}$') {
         $image=$running[0].ImageManifestDescriptor.Digest
