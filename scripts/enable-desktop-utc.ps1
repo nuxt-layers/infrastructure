@@ -31,11 +31,20 @@ docker run -d --name $name --label nuxt-layers.owner=utc-witness --label "nuxt-l
 # Retain native policy evidence before modifying a workstation time service.
 $prior=Join-Path $state ('prior-'+[guid]::NewGuid().ToString()+'.txt')
 w32tm /query /configuration | Set-Content -LiteralPath $prior
+$parameters='HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters'
+$config='HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config'
+$backup=[ordered]@{parameters=(Get-ItemProperty $parameters | Select-Object Type,NtpServer);config=(Get-ItemProperty $config | Select-Object MinPollInterval,MaxPollInterval);service=(Get-CimInstance Win32_Service -Filter "Name='W32Time'" | Select-Object StartMode,State)}
+$backup | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath ($prior+'.json')
+# Invalidate prior applied evidence before any native policy mutation.
+Remove-Item -LiteralPath (Join-Path $state 'applied.json') -ErrorAction SilentlyContinue
 $peers=($policy.windowsPeers | ForEach-Object { "$_,0x8" }) -join ' '
 Set-Service W32Time -StartupType Automatic
 Start-Service W32Time
+# Keep native poll intervals within the freshness policy (2^6 to 2^8 seconds).
+Set-ItemProperty $config -Name MinPollInterval -Value 6
+Set-ItemProperty $config -Name MaxPollInterval -Value 8
 w32tm /config "/manualpeerlist:$peers" /syncfromflags:manual /update | Out-Host
-$record=[ordered]@{schemaVersion=1;revision=$policy.revision;policyHash=(Get-FileHash (Join-Path $dir 'policy.json') -Algorithm SHA256).Hash;imageId=$image;approvalReference=$ApprovalReference;operator=[Environment]::UserName;configuredAt=[datetime]::UtcNow.ToString('o')}
+$record=[ordered]@{schemaVersion=1;revision=$policy.revision;policyHash=(Get-FileHash (Join-Path $dir 'policy.json') -Algorithm SHA256).Hash;imageId=$image;approvalReference=$ApprovalReference;operator=[Environment]::UserName;configuredAt=[datetime]::UtcNow.ToString('o');priorEvidence=[IO.Path]::GetFileName($prior)}
 $record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $state 'applied.json')
 w32tm /resync /rediscover | Out-Host
 Write-Host 'Configuration applied; verified UTC requires get-desktop-utc-status.ps1 and live acceptance.'
