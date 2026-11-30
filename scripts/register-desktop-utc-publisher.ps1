@@ -54,11 +54,34 @@ if (@(& $docker --config $dockerConfig context ls --format '{{.Name}}') -contain
 }
 & $docker --config $dockerConfig context use desktop-linux | Out-Null
 if ((& $docker --config $dockerConfig info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') {throw 'Private context cannot reach Docker Desktop.'}
+# Ensure context files are administrator-owned as well as protected by their parent.
+foreach ($item in Get-ChildItem -LiteralPath $dockerConfig -Recurse -Force) {
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Unsafe Docker context path'}
+    $acl=Get-Acl -LiteralPath $item.FullName
+    $acl.SetOwner($admin)
+    Set-Acl -LiteralPath $item.FullName -AclObject $acl
+}
 $entry=Join-Path $runtime 'scripts/run-desktop-utc-publisher.ps1'
 $action=New-ScheduledTaskAction -Execute $pwsh -Argument ('-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File "'+$entry+'"') -WorkingDirectory $runtime
-$triggers=@((New-ScheduledTaskTrigger -AtLogOn -User $identity.Name),(New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)))
+$repeat=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
+$repeat.Repetition.Interval='PT1M'
+$repeat.Repetition.StopAtDurationEnd=$false
+# No Duration: repeat indefinitely; IgnoreNew prevents duplicate instances.
+$triggers=@((New-ScheduledTaskTrigger -AtLogOn -User $identity.Name),$repeat)
 $principal=New-ScheduledTaskPrincipal -UserId $identity.User.Value -LogonType Interactive -RunLevel Highest
 $settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskPath '\' -TaskName 'NuxtLayers-UTC-Publisher' -Description 'NuxtLayers infrastructure-owned UTC evidence publisher v1' -Action $action -Trigger $triggers -Principal $principal -Settings $settings | Out-Null
-Start-ScheduledTask -TaskPath '\' -TaskName 'NuxtLayers-UTC-Publisher'
+try {
+    $scheduler=New-Object -ComObject 'Schedule.Service'
+    $scheduler.Connect()
+    $registered=$scheduler.GetFolder('').GetTask('NuxtLayers-UTC-Publisher')
+    # TASK_DONT_ADD_PRINCIPAL_ACE prevents implicit access for the interactive user.
+    $registered.SetSecurityDescriptor('O:BAG:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)',16)
+    $security=[Security.AccessControl.RawSecurityDescriptor]::new($registered.GetSecurityDescriptor(7))
+    if ($security.Owner.Value -ne 'S-1-5-32-544' -or @($security.DiscretionaryAcl | Where-Object {$_.SecurityIdentifier.Value -notin @('S-1-5-18','S-1-5-32-544')}).Count) {throw 'Task security descriptor is not administrator/SYSTEM-only.'}
+} catch {
+    Remove-DesktopUtcPublisherTask
+    throw
+}
+Start-ScheduledTask -TaskPath '' -TaskName 'NuxtLayers-UTC-Publisher'
 Write-Host 'UTC publisher registered and started. It runs automatically in this operator account while signed in, including Docker Desktop restarts; no elevated terminal is required.'
