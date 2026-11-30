@@ -302,7 +302,8 @@
         "host publishes atomically; scoped consumers receive read-only evidence, no Docker or time-service control",
         "missing, expired, contradictory, degraded or holdover evidence is not trusted",
         "domain-specific minimum assurance remains a host/domain decision",
-        "resource-specific ProgramData root overrides the general LOCALAPPDATA root; explicitly nominated Windows reader SID receives read-and-execute only; operator process is elevated"
+        "resource-specific ProgramData root overrides the general LOCALAPPDATA root; explicitly nominated Windows reader SID receives read-and-execute only; operator process is elevated",
+        "host publisher can be registered explicitly as a protected interactive administrator task; one publisher at a time; no application authority or unattended pre-logon guarantee"
       ],
       "acceptance": [
         "UTC-01",
@@ -330,6 +331,8 @@
     "utcVerifier": "scripts/verify-desktop-utc.ps1",
     "utcRecoveryVerifier": "scripts/verify-desktop-utc-recovery.ps1",
     "utcFailoverVerifier": "scripts/verify-desktop-utc-failover.ps1",
-    "utcRestore": "scripts/restore-desktop-utc.ps1"
+    "utcRestore": "scripts/restore-desktop-utc.ps1",
+    "utcPublisherRegistration": "scripts/register-desktop-utc-publisher.ps1",
+    "utcPublisherVerifier": "scripts/verify-desktop-utc-publisher.ps1"
   }
 }
