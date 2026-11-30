@@ -1,7 +1,7 @@
 #Requires -Version 7
 # Shared Windows operator-owned state; never store evidence in an application-writable checkout.
 function Get-DesktopUtcRoot {
-    Join-Path $env:ProgramData 'NuxtLayers-UTC'
+    Join-Path ([Environment]::GetFolderPath('CommonApplicationData')) 'NuxtLayers-UTC'
 }
 function Initialize-DesktopUtcDirectory {
     param([string]$Path,[string]$ReaderSid)
