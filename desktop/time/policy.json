@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "revision": "desktop-utc-v1",
+  "revision": "desktop-utc-v2",
   "leapPolicy": "unsmeared-utc",
   "windowsPeers": [
     "ntp1.npl.co.uk",
@@ -9,7 +9,7 @@
   ],
   "ntsPeers": [
     "time.cloudflare.com",
-    "nts.netnod.se"
+    "sth1.nts.netnod.se"
   ],
   "maxNativeAgeSeconds": 900,
   "maxWitnessAgeSeconds": 180,
