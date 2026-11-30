@@ -20,7 +20,7 @@ function Confirm-DesktopUtcImageViaProbe {
     try {
         $resolved=(docker image inspect $Expected --format '{{.Id}}').Trim()
         if ($resolved -cne $Expected) {throw 'Recorded immutable image does not resolve exactly'}
-        $probe=(docker create --network none --cap-drop ALL --read-only --security-opt no-new-privileges --label nuxt-layers.owner=utc-image-probe $Expected).Trim()
+        $probe=(docker create --pull never --network none --cap-drop ALL --read-only --security-opt no-new-privileges --label nuxt-layers.owner=utc-image-probe $Expected).Trim()
         if ($probe -cnotmatch '^[a-f0-9]{64}$') {throw 'Invalid probe container identity'}
         $rows=(docker inspect $probe | Out-String) | ConvertFrom-Json -NoEnumerate
         if ($rows.Count -ne 1 -or $rows[0].Id -cne $probe -or $rows[0].State.Running -or
