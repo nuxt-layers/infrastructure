@@ -74,11 +74,12 @@ try {
     $sources=Read-Docker @('chronyc','-c','-n','sources')
     $selected=@($sources -split '\r?\n' | Where-Object {$_ -match '^\^,\*,'})
     if ($selected.Count -ne 1) {throw 'No unique selected NTS source'}
+    Write-Verbose ('Selected source CSV: '+$selected[0])
     $s=$selected[0].Split(',')
     if ($s.Count -lt 7 -or $s[2] -notmatch '^[0-9a-fA-F:.]+$') {throw 'Invalid source report'}
     $ip=$s[2]
     $e.witnessSource=Read-Docker @('chronyc','sourcename',$ip)
-    if ($e.witnessSource -notin $p.ntsPeers) {throw 'Witness source not allowed'}
+    if ($e.witnessSource -notin $p.ntsPeers) {throw ('Witness source not allowed: '+$e.witnessSource)}
     $packet=Read-Docker @('chronyc','-n','ntpdata',$ip)
     $auth=Read-Docker @('chronyc','-n','authdata')
     $authRows=@($auth -split '\r?\n' | Where-Object {$_ -match ('^\s*'+[regex]::Escape($ip)+'\s+NTS\s+')})
@@ -94,6 +95,7 @@ try {
     $after=[datetimeoffset]::UtcNow
     $rows=$raw -split '\r?\n'
     if ($rows.Count -ne 2) {throw 'Invalid tracking report'}
+    Write-Verbose ('Tracking CSV: '+$rows[0])
     $t=$rows[0].Split(',')
     if ($t.Count -ne 14) {throw 'Unknown chrony tracking format'}
     $vmSeconds=Number $rows[1]
