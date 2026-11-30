@@ -15,11 +15,11 @@ Assert-DesktopUtcDirectory (Join-Path $root 'consumer')
 $record=Get-Content (Join-Path $private 'applied.json') -Raw | ConvertFrom-Json
 $policyPath=Join-Path $PSScriptRoot '../desktop/time/policy.json'
 if ($record.policyHash -cne (Get-FileHash -LiteralPath $policyPath).Hash) {throw 'Applied policy differs from reviewed runtime.'}
-$programFiles=[Environment]::GetFolderPath('ProgramFiles')
-$pwsh=Join-Path $PSHOME 'pwsh.exe'
-$docker=Join-Path $programFiles 'Docker/Docker/resources/bin/docker.exe'
-if (-not $pwsh.StartsWith((Join-Path $programFiles 'PowerShell')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or
-    -not (Test-Path -LiteralPath $docker -PathType Leaf)) {throw 'Machine-installed PowerShell 7 and Docker Desktop required.'}
+. (Join-Path $PSScriptRoot 'desktop-utc-executables.ps1')
+$pwsh=Assert-DesktopUtcExecutable (Join-Path $PSHOME 'pwsh.exe') 'pwsh.exe'
+$docker=Assert-DesktopUtcExecutable (Get-Command docker.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source 'docker.exe'
+Write-Host "Protected PowerShell: $pwsh"
+Write-Host "Protected Docker CLI: $docker"
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (& $docker context show).Trim() -ne 'desktop-linux' -or (& $docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') {throw 'Docker Desktop Linux engine required for registration.'}
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 $task=Get-DesktopUtcPublisherTask
@@ -29,7 +29,7 @@ Initialize-DesktopUtcDirectory $runtime ''
 foreach ($rel in @('scripts','desktop','desktop/time','desktop/contracts','docker-config')) {
     Initialize-DesktopUtcDirectory (Join-Path $runtime $rel) ''
 }
-$files=@('scripts/run-desktop-utc-publisher.ps1','scripts/publish-desktop-utc-status.ps1','scripts/get-desktop-utc-status.ps1','scripts/desktop-utc-state.ps1','scripts/desktop-utc-image.ps1','scripts/utc-quality.ps1','desktop/time/policy.json','desktop/contracts/utc-assurance.schema.json')
+$files=@('scripts/run-desktop-utc-publisher.ps1','scripts/publish-desktop-utc-status.ps1','scripts/get-desktop-utc-status.ps1','scripts/desktop-utc-state.ps1','scripts/desktop-utc-executables.ps1','scripts/desktop-utc-image.ps1','scripts/utc-quality.ps1','desktop/time/policy.json','desktop/contracts/utc-assurance.schema.json')
 $repo=Split-Path $PSScriptRoot -Parent
 $admin=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
 foreach ($rel in $files) {
@@ -61,6 +61,15 @@ foreach ($item in Get-ChildItem -LiteralPath $dockerConfig -Recurse -Force) {
     $acl.SetOwner($admin)
     Set-Acl -LiteralPath $item.FullName -AclObject $acl
 }
+$executables=Join-Path $runtime 'executables.json'
+if (Test-Path -LiteralPath $executables) {
+    if ((Get-Item -LiteralPath $executables -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Unsafe executable configuration'}
+    Remove-Item -LiteralPath $executables -Force
+}
+[IO.File]::WriteAllText($executables,(@{pwsh=$pwsh;docker=$docker}|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
+$acl=Get-Acl -LiteralPath $executables
+$acl.SetOwner($admin)
+Set-Acl -LiteralPath $executables -AclObject $acl
 $entry=Join-Path $runtime 'scripts/run-desktop-utc-publisher.ps1'
 $action=New-ScheduledTaskAction -Execute $pwsh -Argument ('-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File "'+$entry+'"') -WorkingDirectory $runtime
 $repeat=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
@@ -74,7 +83,7 @@ Register-ScheduledTask -TaskPath '\' -TaskName 'NuxtLayers-UTC-Publisher' -Descr
 try {
     $scheduler=New-Object -ComObject 'Schedule.Service'
     $scheduler.Connect()
-    $registered=$scheduler.GetFolder('').GetTask('NuxtLayers-UTC-Publisher')
+    $registered=$scheduler.GetFolder('\').GetTask('NuxtLayers-UTC-Publisher')
     # TASK_DONT_ADD_PRINCIPAL_ACE prevents implicit access for the interactive user.
     $registered.SetSecurityDescriptor('O:BAG:BAD:P(A;;GA;;;SY)(A;;GA;;;BA)',16)
     $security=[Security.AccessControl.RawSecurityDescriptor]::new($registered.GetSecurityDescriptor(7))
@@ -83,5 +92,5 @@ try {
     Remove-DesktopUtcPublisherTask
     throw
 }
-Start-ScheduledTask -TaskPath '' -TaskName 'NuxtLayers-UTC-Publisher'
+Start-ScheduledTask -TaskPath '\' -TaskName 'NuxtLayers-UTC-Publisher'
 Write-Host 'UTC publisher registered and started. It runs automatically in this operator account while signed in, including Docker Desktop restarts; no elevated terminal is required.'
