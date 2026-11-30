@@ -1,0 +1,64 @@
+#Requires -Version 7
+#Requires -RunAsAdministrator
+[CmdletBinding()]
+param([switch]$AcceptHostPublisher)
+$ErrorActionPreference='Stop'
+$PSNativeCommandUseErrorActionPreference=$true
+if (-not $AcceptHostPublisher) {throw 'Explicit approval of the host-side elevated publisher task is required.'}
+. (Join-Path $PSScriptRoot 'desktop-utc-state.ps1')
+. (Join-Path $PSScriptRoot 'desktop-utc-publisher-task.ps1')
+$root=Get-DesktopUtcRoot
+$private=Join-Path $root 'private'
+Assert-DesktopUtcDirectory $root
+Assert-DesktopUtcDirectory $private
+Assert-DesktopUtcDirectory (Join-Path $root 'consumer')
+$record=Get-Content (Join-Path $private 'applied.json') -Raw | ConvertFrom-Json
+$policyPath=Join-Path $PSScriptRoot '../desktop/time/policy.json'
+if ($record.policyHash -cne (Get-FileHash -LiteralPath $policyPath).Hash) {throw 'Applied policy differs from reviewed runtime.'}
+$programFiles=[Environment]::GetFolderPath('ProgramFiles')
+$pwsh=Join-Path $PSHOME 'pwsh.exe'
+$docker=Join-Path $programFiles 'Docker/Docker/resources/bin/docker.exe'
+if (-not $pwsh.StartsWith((Join-Path $programFiles 'PowerShell')+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase) -or
+    -not (Test-Path -LiteralPath $docker -PathType Leaf)) {throw 'Machine-installed PowerShell 7 and Docker Desktop required.'}
+if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (& $docker context show).Trim() -ne 'desktop-linux' -or (& $docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') {throw 'Docker Desktop Linux engine required for registration.'}
+$identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+$task=Get-DesktopUtcPublisherTask
+if ($task) {Remove-DesktopUtcPublisherTask}
+$runtime=Join-Path $private 'publisher'
+Initialize-DesktopUtcDirectory $runtime ''
+foreach ($rel in @('scripts','desktop','desktop/time','desktop/contracts','docker-config')) {
+    Initialize-DesktopUtcDirectory (Join-Path $runtime $rel) ''
+}
+$files=@('scripts/run-desktop-utc-publisher.ps1','scripts/publish-desktop-utc-status.ps1','scripts/get-desktop-utc-status.ps1','scripts/desktop-utc-state.ps1','scripts/desktop-utc-image.ps1','scripts/utc-quality.ps1','desktop/time/policy.json','desktop/contracts/utc-assurance.schema.json')
+$repo=Split-Path $PSScriptRoot -Parent
+$admin=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-544')
+foreach ($rel in $files) {
+    $source=Join-Path $repo $rel
+    $destination=Join-Path $runtime $rel
+    if (Test-Path -LiteralPath $destination) {
+        if ((Get-Item -LiteralPath $destination -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {throw 'Unsafe publisher runtime file'}
+        Remove-Item -LiteralPath $destination -Force
+    }
+    [IO.File]::WriteAllBytes($destination,[IO.File]::ReadAllBytes($source))
+    $acl=Get-Acl -LiteralPath $destination
+    $acl.SetOwner($admin)
+    Set-Acl -LiteralPath $destination -AclObject $acl
+    if ((Get-FileHash -LiteralPath $destination).Hash -cne (Get-FileHash -LiteralPath $source).Hash) {throw 'Publisher runtime copy differs'}
+}
+# Private Docker configuration: no dependency on the operator's writable context store.
+$dockerConfig=Join-Path $runtime 'docker-config'
+if (@(& $docker --config $dockerConfig context ls --format '{{.Name}}') -contains 'desktop-linux') {
+    & $docker --config $dockerConfig context update desktop-linux --docker 'host=npipe:////./pipe/dockerDesktopLinuxEngine' | Out-Null
+} else {
+    & $docker --config $dockerConfig context create desktop-linux --docker 'host=npipe:////./pipe/dockerDesktopLinuxEngine' | Out-Null
+}
+& $docker --config $dockerConfig context use desktop-linux | Out-Null
+if ((& $docker --config $dockerConfig info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') {throw 'Private context cannot reach Docker Desktop.'}
+$entry=Join-Path $runtime 'scripts/run-desktop-utc-publisher.ps1'
+$action=New-ScheduledTaskAction -Execute $pwsh -Argument ('-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File "'+$entry+'"') -WorkingDirectory $runtime
+$triggers=@((New-ScheduledTaskTrigger -AtLogOn -User $identity.Name),(New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)))
+$principal=New-ScheduledTaskPrincipal -UserId $identity.User.Value -LogonType Interactive -RunLevel Highest
+$settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskPath '\' -TaskName 'NuxtLayers-UTC-Publisher' -Description 'NuxtLayers infrastructure-owned UTC evidence publisher v1' -Action $action -Trigger $triggers -Principal $principal -Settings $settings | Out-Null
+Start-ScheduledTask -TaskPath '\' -TaskName 'NuxtLayers-UTC-Publisher'
+Write-Host 'UTC publisher registered and started. It runs automatically in this operator account while signed in, including Docker Desktop restarts; no elevated terminal is required.'
