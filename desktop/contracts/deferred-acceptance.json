@@ -127,8 +127,8 @@
       "id": "UTC-01",
       "milestone": "artefact-integration",
       "owner": "Infrastructure",
-      "criterion": "Approved native time policy, live authenticated NTS witness, both Windows and Docker VM clock quality, evidence freshness, failure/recovery and source failover; protected evidence reader and restoration of original Windows Time settings",
-      "procedure": "enable-desktop-utc.ps1; verify-desktop-utc.ps1; verify-desktop-utc-failover.ps1; verify-desktop-utc-recovery.ps1; restore-desktop-utc.ps1",
+      "criterion": "Approved native time policy, live authenticated NTS witness, both Windows and Docker VM clock quality, evidence freshness, failure/recovery and source failover; protected evidence reader and restoration of original Windows Time settings; unattended publisher lifecycle and automatic network-outage failover remain outstanding before full installation acceptance",
+      "procedure": "enable-desktop-utc.ps1; verify-desktop-utc.ps1 -WaitSeconds 600; verify-desktop-utc-failover.ps1; verify-desktop-utc-recovery.ps1; restore-desktop-utc.ps1",
       "state": "deferred"
     }
   ]
