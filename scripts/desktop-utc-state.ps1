@@ -12,7 +12,7 @@ function Initialize-DesktopUtcDirectory {
         if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {throw 'Unsafe UTC state path'}
         $existing=Get-Acl -LiteralPath $Path
         if ($existing.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $admin.Value) {throw 'Existing UTC directory is not administrator-owned'}
-        if (@(Get-ChildItem -LiteralPath $Path -Force).Count) {throw 'Refusing to overwrite nonempty UTC state directory; restore or inspect first'}
+        Assert-DesktopUtcDirectory $Path
     } else {New-Item -ItemType Directory -Path $Path | Out-Null}
     $acl=[Security.AccessControl.DirectorySecurity]::new()
     $acl.SetOwner($admin)
