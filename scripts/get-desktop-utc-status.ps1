@@ -32,6 +32,7 @@ try {
     $e.appliedSource=(w32tm /query /source | Out-String).Trim() -replace ',0x[0-9a-fA-F]+$',''
     $native=(w32tm /query /status /verbose | Out-String)
     $reg=Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Parameters'
+    $nativeConfig=Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\W32Time\Config'
     $configured=@($reg.NtpServer -split '\s+' | Where-Object {$_} | ForEach-Object {$_ -replace ',0x[0-9a-fA-F]+$',''} | Sort-Object)
     $expected=@($p.windowsPeers | Sort-Object)
     $age=[regex]::Match($native,'(?im)^Time since Last Good Sync Time:\s*([0-9.]+)s\s*$')
@@ -39,7 +40,7 @@ try {
     $nativeError=[regex]::Match($native,'(?im)^Last Sync Error:\s*0\b')
     $nativeState=[regex]::Match($native,'(?im)^State Machine:\s*2\b')
     if ($age.Success) {$e.nativeAgeSeconds=Number $age.Groups[1].Value}
-    $q.nativeVerified=(-not (Test-Path 'HKLM:\SOFTWARE\Policies\Microsoft\W32Time') -and $reg.Type -eq 'NTP' -and ($configured -join ',') -ceq ($expected -join ',') -and $e.appliedSource -in $p.windowsPeers -and (Get-Service W32Time).Status -eq 'Running' -and $age.Success -and $nativeLeap.Success -and $nativeError.Success -and $nativeState.Success)
+    $q.nativeVerified=(-not (Test-Path 'HKLM:\SOFTWARE\Policies\Microsoft\W32Time') -and $reg.Type -eq 'NTP' -and $nativeConfig.MinPollInterval -eq 6 -and $nativeConfig.MaxPollInterval -eq 8 -and ($configured -join ',') -ceq ($expected -join ',') -and $e.appliedSource -in $p.windowsPeers -and (Get-Service W32Time).Status -eq 'Running' -and $age.Success -and $nativeLeap.Success -and $nativeError.Success -and $nativeState.Success)
     if (-not $q.nativeVerified) {throw 'Native synchronisation not verified'}
     $sources=Read-Docker @('chronyc','-c','-n','sources')
     $selected=@($sources -split '\r?\n' | Where-Object {$_ -match '^\^,\*,'})
