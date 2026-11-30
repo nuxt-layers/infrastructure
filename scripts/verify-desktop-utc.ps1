@@ -1,4 +1,6 @@
 #Requires -Version 7
+[CmdletBinding()]
+param([switch]$Offline)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'utc-quality.ps1')
 $p=Get-Content (Join-Path $PSScriptRoot '../desktop/time/policy.json') -Raw | ConvertFrom-Json -AsHashtable
@@ -21,6 +23,7 @@ Check @{skewPpm=101} degraded
 Check @{nativeAgeSeconds=901} unavailable
 Check @{} synchronised
 Write-Host 'PASS: isolated policy states (not live UTC evidence).'
+if ($Offline) {return}
 $status=& (Join-Path $PSScriptRoot 'get-desktop-utc-status.ps1') | ConvertFrom-Json
 $status | ConvertTo-Json -Depth 5 | Write-Host
 if (-not $status.trusted -or $status.state -ne 'synchronised' -or -not $status.validUntil -or [datetimeoffset]::Parse($status.validUntil) -le [datetimeoffset]::UtcNow) {throw 'Live host UTC assurance not established.'}
