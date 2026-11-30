@@ -4,6 +4,7 @@ param()
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 . (Join-Path $PSScriptRoot 'utc-quality.ps1')
+. (Join-Path $PSScriptRoot 'desktop-utc-state.ps1')
 $policyPath=Join-Path $PSScriptRoot '../desktop/time/policy.json'
 $p=Get-Content -LiteralPath $policyPath -Raw | ConvertFrom-Json -AsHashtable
 $e=[ordered]@{
@@ -24,7 +25,10 @@ function Read-Docker([string[]]$ArgsList) {
 }
 try {
     if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') {throw 'Wrong engine'}
-    $record=Get-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'NuxtLayers/operations/utc/applied.json') -Raw | ConvertFrom-Json
+    $root=Get-DesktopUtcRoot
+    Assert-DesktopUtcDirectory $root
+    Assert-DesktopUtcDirectory (Join-Path $root 'private')
+    $record=Get-Content -LiteralPath (Join-Path $root 'private/applied.json') -Raw | ConvertFrom-Json
     $inspect=@(docker inspect nuxt-layers-utc-witness | ConvertFrom-Json)[0]
     $q.policyApplied=($record.revision -ceq $p.revision -and $record.policyHash -ceq (Get-FileHash $policyPath -Algorithm SHA256).Hash -and $record.imageId -ceq $inspect.Image -and $inspect.Config.Labels.'nuxt-layers.owner' -ceq 'utc-witness' -and $inspect.Config.Labels.'nuxt-layers.policy' -ceq $p.revision -and $inspect.State.Running -and -not $inspect.HostConfig.Privileged -and $inspect.HostConfig.ReadonlyRootfs -and 'ALL' -in $inspect.HostConfig.CapDrop -and -not $inspect.HostConfig.CapAdd)
     if (-not $q.policyApplied) {throw 'Applied policy mismatch'}
@@ -89,6 +93,7 @@ try {
 } catch {
     $e.state='unavailable'
     $e.reason='observation-failed-or-unverified'
+    Write-Verbose $_.Exception.Message
 }
 $now=[datetimeoffset]::UtcNow
 $e.observedAt=$now.ToString('o')
