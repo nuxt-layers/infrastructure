@@ -10,6 +10,9 @@ Assert-DesktopUtcDirectory $root
 Assert-DesktopUtcDirectory $dir
 $target=Join-Path $dir 'status.json'
 $schema=Join-Path $PSScriptRoot '../desktop/contracts/utc-assurance.schema.json'
+$heartbeat=[Diagnostics.Stopwatch]::StartNew()
+$previousState=$null
+if ($Continuous) {Write-Host "Continuous UTC publisher running at $target; press Ctrl+C to stop."}
 do {
     $json=& (Join-Path $PSScriptRoot 'get-desktop-utc-status.ps1') | Out-String
     if (-not (Test-Json -Json $json -SchemaFile $schema)) {throw 'Invalid UTC assurance evidence; existing evidence expires without renewal.'}
@@ -22,5 +25,11 @@ do {
         Set-Acl -LiteralPath $temp -AclObject $acl
         [IO.File]::Move($temp,$target,$true)
     } finally {if (Test-Path -LiteralPath $temp) {Remove-Item -LiteralPath $temp -Force}}
+    $status=$json | ConvertFrom-Json
+    if (-not $Continuous -or $status.state -ne $previousState -or $heartbeat.Elapsed.TotalSeconds -ge 15) {
+        Write-Host ("UTC published: {0}; state={1}; trusted={2}; source={3}" -f $status.observedAt,$status.state,$status.trusted,$status.witnessSource)
+        $heartbeat.Restart()
+        $previousState=$status.state
+    }
     if ($Continuous) {Start-Sleep -Seconds 3}
 } while ($Continuous)
