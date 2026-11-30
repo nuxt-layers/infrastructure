@@ -324,6 +324,7 @@
     "fullInstallationVerifier": "scripts/verify-desktop-stack.ps1",
     "utcPublisher": "scripts/publish-desktop-utc-status.ps1",
     "utcVerifier": "scripts/verify-desktop-utc.ps1",
-    "utcRecoveryVerifier": "scripts/verify-desktop-utc-recovery.ps1"
+    "utcRecoveryVerifier": "scripts/verify-desktop-utc-recovery.ps1",
+    "utcFailoverVerifier": "scripts/verify-desktop-utc-failover.ps1"
   }
 }
