@@ -121,7 +121,11 @@ try {
     foreach ($key in @('nativeAgeSeconds','ageSeconds','offsetMilliseconds','uncertaintyMilliseconds','skewPpm')) {$q[$key]=$e[$key]}
     $e.state=Get-UtcQualityState $p $q
     Write-Verbose ('Quality checks: '+($q | ConvertTo-Json -Compress))
-    $e.reason=if ($e.state -eq 'synchronised') {'native-policy-and-authenticated-witness'} else {'quality-or-freshness-insufficient'}
+    $e.reason=if ($e.state -eq 'synchronised') {'native-policy-and-authenticated-witness'}
+        elseif (-not $q.nativeVerified) {'native-synchronisation-not-verified'}
+        elseif (-not $q.consistent) {'inconsistent-witness-observation'}
+        elseif (-not $q.leapNormal) {'witness-leap-or-stratum-not-verified'}
+        else {'quality-or-freshness-insufficient'}
     if ($q.consistent -and $q.witnessAuthenticated -and $q.leapNormal -and $e.ageSeconds -ge 0 -and $e.ageSeconds -le $p.maxHoldoverSeconds) {$e.lastTrustedSynchronisation=[datetimeoffset]::FromUnixTimeMilliseconds([long]($referenceSeconds*1000)).ToString('o')}
 } catch {
     $e.state='unavailable'
