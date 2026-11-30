@@ -5,6 +5,7 @@ $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 . (Join-Path $PSScriptRoot 'utc-quality.ps1')
 . (Join-Path $PSScriptRoot 'desktop-utc-state.ps1')
+. (Join-Path $PSScriptRoot 'desktop-utc-image.ps1')
 $policyPath=Join-Path $PSScriptRoot '../desktop/time/policy.json'
 $p=Get-Content -LiteralPath $policyPath -Raw | ConvertFrom-Json -AsHashtable
 $e=[ordered]@{
@@ -37,7 +38,7 @@ try {
     $checks=[ordered]@{
         revision=($record.revision -ceq $p.revision)
         policyHash=($record.policyHash -ceq (Get-FileHash -LiteralPath $policyPath -Algorithm SHA256).Hash)
-        imageIdentity=($record.imageId -ceq $inspect.Image)
+        imageIdentity=(Confirm-DesktopUtcImageIdentity $record.imageId $inspect)
         ownerLabel=($inspect.Config.Labels.'nuxt-layers.owner' -ceq 'utc-witness')
         policyLabel=($inspect.Config.Labels.'nuxt-layers.policy' -ceq $p.revision)
         running=($inspect.State.Running -eq $true)
@@ -49,7 +50,10 @@ try {
         noExternalMounts=(@($inspect.Mounts | Where-Object {$_.Type -ne 'tmpfs'}).Count -eq 0)
     }
     $failed=@($checks.GetEnumerator() | Where-Object {-not $_.Value} | ForEach-Object {$_.Key})
-    if ($failed.Count) {throw ('Applied policy mismatch: '+($failed -join ', '))}
+    if ($failed.Count) {
+        if ('imageIdentity' -in $failed) {Write-Verbose "Recorded image: $($record.imageId); running image: $($inspect.Image); running manifest: $($inspect.ImageManifestDescriptor.Digest)"}
+        throw ('Applied policy mismatch: '+($failed -join ', '))
+    }
     $q.policyApplied=$true
     $e.appliedPolicyRevision=$record.revision
     $e.appliedSource=(w32tm /query /source | Out-String).Trim() -replace ',0x[0-9a-fA-F]+$',''
