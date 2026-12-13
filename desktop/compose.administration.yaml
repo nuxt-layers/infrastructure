@@ -1,0 +1,110 @@
+# Desktop-only administration; apply after compose.support.yaml.
+# All browser access uses the existing local TLS ingress and the operator gate.
+services:
+  proxy:
+    command:
+      - --entrypoints.websecure.address=:8443
+      - --entrypoints.pgadmin.address=:8444
+      - --entrypoints.valkeyadmin.address=:8445
+      - --entrypoints.dashboard.address=:8446
+      - --providers.file.directory=/dynamic-config
+      - --providers.file.watch=true
+      - --api.dashboard=true
+      - --api.insecure=false
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    ports:
+      - "127.0.0.1:8444:8444"
+      - "127.0.0.1:8445:8445"
+      - "127.0.0.1:8446:8446"
+    volumes:
+      - "${DESKTOP_SUPPORT_DIR}/administration/gate:/operator-gate:ro"
+    networks: [ingress, administration]
+  pgadmin:
+    image: ${PGADMIN_IMAGE:?Assessed pgAdmin image required}
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: operator@development.test
+      PGADMIN_DEFAULT_PASSWORD_FILE: /run/operator-password
+      PGADMIN_CONFIG_ALLOW_SPECIAL_EMAIL_DOMAINS: "['test']"
+      PGADMIN_CONFIG_CHECK_EMAIL_DELIVERABILITY: "False"
+      PGADMIN_CONFIG_GLOBALLY_DELIVERABLE: "False"
+      PGADMIN_CONFIG_MAIL_SERVER: "None"
+      PGADMIN_CONFIG_ALLOW_SAVE_PASSWORD: "False"
+      PGADMIN_CONFIG_SESSION_COOKIE_SECURE: "True"
+      PGADMIN_CONFIG_ENHANCED_COOKIE_PROTECTION: "True"
+      PGADMIN_CONFIG_UPGRADE_CHECK_ENABLED: "False"
+      PGADMIN_CONFIG_PROXY_X_PROTO_COUNT: "1"
+      PGADMIN_CONFIG_PROXY_X_HOST_COUNT: "1"
+      PGADMIN_CONFIG_PROXY_X_PORT_COUNT: "1"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      - "${DESKTOP_SUPPORT_DIR}/administration/pgadmin-password:/run/operator-password:ro"
+      - "./administration/servers.json:/pgadmin4/servers.json:ro"
+    networks: [administration]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 768m
+    pids_limit: 128
+    logging: &bounded
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  valkey-admin:
+    image: ${VALKEY_ADMIN_IMAGE:?Assessed Valkey Admin image required}
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      SERVER_BIND_HOST: "0.0.0.0"
+      VALKEY_ADMIN_ALLOWED_WS_ORIGINS: "https://ingress.development.test:8445"
+    networks: [administration]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 128
+    logging: *bounded
+  application-relay:
+    image: ${TRAEFIK_IMAGE:?Assessed Traefik image required}
+    pull_policy: never
+    restart: unless-stopped
+    command: ["--entrypoints.database.address=:5432", "--providers.file.filename=/relay.yaml", "--global.checknewversion=false", "--global.sendanonymoususage=false"]
+    volumes: ["./administration/application-relay.yaml:/relay.yaml:ro"]
+    networks: [administration, application]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 64
+    logging: *bounded
+  temporal-relay:
+    image: ${TRAEFIK_IMAGE:?Assessed Traefik image required}
+    pull_policy: never
+    restart: unless-stopped
+    command: ["--entrypoints.database.address=:5432", "--providers.file.filename=/relay.yaml", "--global.checknewversion=false", "--global.sendanonymoususage=false"]
+    volumes: ["./administration/temporal-relay.yaml:/relay.yaml:ro"]
+    networks: [administration, persistence]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 64
+    logging: *bounded
+  control-relay:
+    image: ${TRAEFIK_IMAGE:?Assessed Traefik image required}
+    pull_policy: never
+    restart: unless-stopped
+    command: ["--entrypoints.database.address=:5432", "--entrypoints.cache.address=:6379", "--providers.file.filename=/relay.yaml", "--global.checknewversion=false", "--global.sendanonymoususage=false"]
+    volumes: ["./administration/control-relay.yaml:/relay.yaml:ro"]
+    networks: [administration, control]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 64
+    logging: *bounded
+networks:
+  administration:
+    internal: true
+  application:
+    external: true
+    name: nuxt-layers-development_application
+  persistence:
+    external: true
+    name: nuxt-layers-development_persistence
+  control:
+    external: true
+    name: nuxt-layers-management_control
+volumes:
+  pgadmin_data: {}

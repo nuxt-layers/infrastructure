@@ -1,0 +1,33 @@
+http:
+  routers:
+    operator-pgadmin:
+      rule: "Host(`ingress.development.test`)"
+      entryPoints: [pgadmin]
+      service: operator-pgadmin
+      middlewares: [operator-auth]
+      tls: {options: route-ingress}
+    operator-valkey:
+      rule: "Host(`ingress.development.test`)"
+      entryPoints: [valkeyadmin]
+      service: operator-valkey
+      middlewares: [operator-auth]
+      tls: {options: route-ingress}
+    operator-dashboard:
+      rule: "Host(`ingress.development.test`) && (PathPrefix(`/api`) || PathPrefix(`/dashboard`))"
+      entryPoints: [dashboard]
+      service: api@internal
+      middlewares: [operator-auth]
+      tls: {options: route-ingress}
+  middlewares:
+    operator-auth:
+      basicAuth:
+        usersFile: /operator-gate/users
+        removeHeader: true
+        realm: Nuxt Layers infrastructure operators
+  services:
+    operator-pgadmin:
+      loadBalancer:
+        servers: [{url: "http://pgadmin:80"}]
+    operator-valkey:
+      loadBalancer:
+        servers: [{url: "http://valkey-admin:8080"}]

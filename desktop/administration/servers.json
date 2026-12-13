@@ -1,0 +1,31 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Application PostgreSQL",
+      "Group": "Nuxt Layers development",
+      "Host": "application-relay",
+      "Port": 5432,
+      "MaintenanceDB": "nuxt_layers",
+      "Username": "nuxt_bootstrap",
+      "SSLMode": "prefer"
+    },
+    "2": {
+      "Name": "Temporal PostgreSQL",
+      "Group": "Nuxt Layers development",
+      "Host": "temporal-relay",
+      "Port": 5432,
+      "MaintenanceDB": "postgres",
+      "Username": "temporal_bootstrap",
+      "SSLMode": "prefer"
+    },
+    "3": {
+      "Name": "Coolify PostgreSQL",
+      "Group": "Nuxt Layers development",
+      "Host": "control-relay",
+      "Port": 5432,
+      "MaintenanceDB": "coolify",
+      "Username": "coolify",
+      "SSLMode": "prefer"
+    }
+  }
+}

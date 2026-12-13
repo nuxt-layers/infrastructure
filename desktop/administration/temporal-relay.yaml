@@ -1,0 +1,10 @@
+tcp:
+  routers:
+    database:
+      entryPoints: [database]
+      rule: "HostSNI(`*`)"
+      service: database
+  services:
+    database:
+      loadBalancer:
+        servers: [{address: "postgres-temporal:5432"}]

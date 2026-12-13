@@ -37,7 +37,7 @@ foreach ($id in @(docker ps -aq)) {
     }
     if ($c.restart -ne 'unless-stopped') { throw "Unexpected restart policy: $name" }
 }
-$ports = @(5432,7233,8333,1025,8025,2375,2376)
+$ports = @(5432,7233,8333,1025,8025,2375,2376,8444,8445,8446)
 foreach ($listener in @(Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in $ports })) {
     if ($listener.LocalPort -in @(2375,2376) -or $listener.LocalAddress -notin @('127.0.0.1','::1')) { throw "Unexpected Windows listener: $($listener.LocalAddress):$($listener.LocalPort)" }
 }

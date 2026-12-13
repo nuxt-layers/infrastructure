@@ -9,6 +9,7 @@ $expected = @{
 }
 if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/enabled')) { $expected['nuxt-layers-development'] += 'jwks' }
 $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
+if (Test-Path -LiteralPath (Join-Path $base 'support/administration/profile.json')) { $expected['nuxt-layers-support']+=@('pgadmin','valkey-admin','application-relay','temporal-relay','control-relay') }
 if (Test-Path (Join-Path $base 'operations/maintenance.json')) {
     $config=Get-Content -LiteralPath (Join-Path $base 'operations/maintenance.json') -Raw | ConvertFrom-Json
     $expected['nuxt-layers-maintenance']=@('temporal-token-renewal','ingress-renewal')
