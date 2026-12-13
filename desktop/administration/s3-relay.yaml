@@ -7,4 +7,4 @@ tcp:
   services:
     s3:
       loadBalancer:
-        servers: [{address: "seaweedfs:8333"}]
+        servers: [{address: "seaweedfs-backend:8333"}]

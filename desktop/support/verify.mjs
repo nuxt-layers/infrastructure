@@ -3,13 +3,17 @@ import { Resolver } from 'node:dns/promises';
 import { request } from 'node:https';
 import { readFileSync } from 'node:fs';
 
-const [caPath] = process.argv.slice(2);
+const [caPath, ...operatorHosts] = process.argv.slice(2);
 if (!caPath) throw new Error('Explicit local CA required');
 const ca = readFileSync(caPath);
 const host = 'ingress.development.test';
 const resolver = new Resolver({ timeout: 3000, tries: 1 });
 resolver.setServers(['127.0.0.1:15353']);
 assert.deepEqual(await resolver.resolve4(host), ['127.0.0.1']);
+for (const operatorHost of operatorHosts) {
+  assert.match(operatorHost, /^[a-z][a-z0-9-]+\.development\.test$/);
+  assert.deepEqual(await resolver.resolve4(operatorHost), ['127.0.0.1']);
+}
 await assert.rejects(() => resolver.resolve4('unregistered.development.test'), e => e.code === 'ENOTFOUND');
 await assert.rejects(() => resolver.resolve4('example.org'), e => e.code === 'EREFUSED');
 function query(servername, requestHost, trust = ca) {

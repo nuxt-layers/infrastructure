@@ -104,6 +104,9 @@ $expected = @{ 'postgres-app'=@(5432); 'postgres-temporal'=@(); temporal=@(7233)
 if ($objectOverlay.Count) {
     $expected.seaweedfs=@()
     $expected['seaweed-s3']=@(8333)
+    $expected.mailpit=@()
+    $expected['mailpit-smtp']=@(1025)
+    if (-not $rendered.networks.'mail-private'.internal -or @($rendered.services.mailpit.networks.Keys).Count -ne 1 -or -not $rendered.services.mailpit.networks.Contains('mail-private')) { throw 'Private mail inspection network required.' }
     if (-not $rendered.networks.'object-private'.internal -or @($rendered.services.seaweedfs.networks.Keys).Count -ne 1 -or -not $rendered.services.seaweedfs.networks.Contains('object-private')) { throw 'Private object network required.' }
 }
 if ($secureTemporal) { $expected.jwks = @(); if (-not $rendered.networks.security.internal -or $rendered.services.temporal.environment.TEMPORAL_TLS_REQUIRE_CLIENT_AUTH -ne 'true') { throw 'Authenticated Temporal policy missing.' } }
@@ -155,7 +158,7 @@ $shared=Enter-DesktopObjectGuard $dir
 try {
     if (Test-Path -LiteralPath (Join-Path $dir 'object-backup-restart-pending.json')) { throw 'Reconcile previous manual object restart intent first.' }
     $objectServices=@('seaweedfs','mailpit')
-    if ($objectOverlay.Count) { $objectServices+='seaweed-s3' }
+    if ($objectOverlay.Count) { $objectServices+=@('seaweed-s3','mailpit-smtp') }
     if (-not $current) { $objectServices+='temporal' }
     Invoke-Docker @compose up -d --pull never --no-build @objectServices
 } finally { Exit-DesktopObjectGuard $shared }

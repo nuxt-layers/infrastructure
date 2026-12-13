@@ -53,7 +53,7 @@ try {
         if ($Hostname -in $operatorHosts -or @($state.routes | Where-Object hostname -in $operatorHosts).Count) { throw 'Reserved infrastructure administration hostname.' }
         $enabledHosts=@()
         if (Test-Path -LiteralPath (Join-Path $dir 'administration/profile.json')) {
-            $enabledHosts=@($operatorHosts | Where-Object { $_ -notin @('temporal-ui.development.test','mailpit.development.test') })
+            $enabledHosts=@($operatorHosts)
         }
         if ((@($state.operatorRoutes.hostname | Where-Object { $_ } | Sort-Object) -join ',') -cne (@($enabledHosts | Sort-Object) -join ',')) {
             if ($WorkerDirectory) { throw 'Operator route profile change requires host reconciliation.' }
@@ -93,7 +93,7 @@ try {
         $renewed=0
         foreach ($route in (@($state.routes)+@($state.operatorRoutes | Where-Object { $_ }))) {
             $name = [string]$route.hostname
-            if ($name -notmatch '^[a-z][a-z0-9-]{0,61}[a-z0-9]\.development\.test$' -or ($name -notin $enabledHosts -and ($route.alias -notmatch '^[a-z][a-z0-9-]{0,62} -or $seen.ContainsKey($name)) { throw 'Invalid or duplicate ingress registry entry.' }
+            if ($name -notmatch '^[a-z][a-z0-9-]{0,61}[a-z0-9]\.development\.test$' -or ($name -notin $enabledHosts -and ($route.alias -notmatch '^[a-z][a-z0-9-]{0,62}$' -or [int]$route.port -lt 1 -or [int]$route.port -gt 65535)) -or $seen.ContainsKey($name)) { throw 'Invalid or duplicate ingress registry entry.' }
             $seen[$name]=$true
             $id = 'route-' + ($name -split '\.')[0]
             $leafCurrent = $false
@@ -140,7 +140,7 @@ try {
                 } finally { $key.Dispose() }
             }
             if ($name -notin $enabledHosts) {
-            $routers += @("    ${id}:",('      rule: "Host(`{0}`)"' -f $name),'      entryPoints: [websecure]',"      service: $id",'      tls:',"        options: $id")
+                $routers += @("    ${id}:",('      rule: "Host(`{0}`)"' -f $name),'      entryPoints: [websecure]',"      service: $id",'      tls:',"        options: $id")
             $services += @("    ${id}:",'      loadBalancer:','        servers:',"          - url: http://$($route.alias):$($route.port)")
             }
             $certificates += @("    - certFile: /certificates/$($route.certificate).crt","      keyFile: /certificates/$($route.certificate).key")
@@ -170,84 +170,6 @@ development.test:53 {
     }
 }
 '@
-        [pscustomobject]@{revision=$state.revision;desiredRoutes=@($state.routes.hostname);state='desired-written-not-protocol-verified';renewed=$renewed;caPath=$caPath}
-    } finally { $ca.Dispose() }
-} finally { $guard.Dispose(); Remove-Item -LiteralPath $guardPath -Force }
- -or [int]$route.port -lt 1 -or [int]$route.port -gt 65535)) -or $seen.ContainsKey($name)) { throw 'Invalid or duplicate ingress registry entry.' }
-            $seen[$name]=$true
-            $id = 'route-' + ($name -split '\.')[0]
-            $leafCurrent = $false
-            if ($route.certificate -match '^cert-[a-f0-9]{32}$') {
-                $path = Join-Path $certDir "$($route.certificate).crt"
-                if ((Test-Path $path) -and (Test-Path (Join-Path $certDir "$($route.certificate).key"))) {
-                    $pem = (Get-Content -LiteralPath $path -Raw) -replace '-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s',''
-                    $cert = [X509Certificate2]::new([Convert]::FromBase64String($pem))
-                    try {
-                        $leafCurrent=$cert.NotBefore.ToUniversalTime() -le [datetime]::UtcNow -and $cert.NotAfter.ToUniversalTime() -gt [datetime]::UtcNow.AddDays(7)
-                        if ($leafCurrent) {
-                            $pair=[X509Certificate2]::CreateFromPemFile($path,(Join-Path $certDir "$($route.certificate).key"))
-                            try {
-                                $chain=[X509Chain]::new()
-                                try {
-                                    $chain.ChainPolicy.TrustMode=[X509ChainTrustMode]::CustomRootTrust
-                                    $null=$chain.ChainPolicy.CustomTrustStore.Add($ca)
-                                    $chain.ChainPolicy.RevocationMode=[X509RevocationMode]::NoCheck
-                                    $leafCurrent=$chain.Build($pair) -and $pair.GetNameInfo([X509NameType]::DnsName,$false) -ceq $name
-                                } finally { $chain.Dispose() }
-                            } finally { $pair.Dispose() }
-                        }
-                    } finally { $cert.Dispose() }
-                }
-            }
-            if (-not $leafCurrent) {
-                $renewed++
-                if ($ca.NotAfter.ToUniversalTime() -le [datetime]::UtcNow.AddDays(30)) { throw 'Ingress CA requires controlled renewal.' }
-                $key = [RSA]::Create(3072)
-                try {
-                    $request = [CertificateRequest]::new("CN=$name",$key,[HashAlgorithmName]::SHA256,[RSASignaturePadding]::Pkcs1)
-                    $request.CertificateExtensions.Add([X509BasicConstraintsExtension]::new($false,$false,0,$true))
-                    $request.CertificateExtensions.Add([X509KeyUsageExtension]::new([X509KeyUsageFlags]::DigitalSignature -bor [X509KeyUsageFlags]::KeyEncipherment,$true))
-                    $san = [SubjectAlternativeNameBuilder]::new(); $san.AddDnsName($name); $request.CertificateExtensions.Add($san.Build())
-                    $oids = [OidCollection]::new(); $null = $oids.Add([Oid]::new('1.3.6.1.5.5.7.3.1'))
-                    $request.CertificateExtensions.Add([X509EnhancedKeyUsageExtension]::new($oids,$true))
-                    $serial = [RandomNumberGenerator]::GetBytes(16); $serial[0] = $serial[0] -band 127
-                    $leaf = $request.Create($ca,[DateTimeOffset]::UtcNow.AddMinutes(-5),[DateTimeOffset]::UtcNow.AddDays(30),$serial)
-                    try {
-                        $route.certificate = 'cert-' + [guid]::NewGuid().ToString('N')
-                        [IO.File]::WriteAllText((Join-Path $certDir "$($route.certificate).crt"),$leaf.ExportCertificatePem())
-                        [IO.File]::WriteAllText((Join-Path $certDir "$($route.certificate).key"),$key.ExportPkcs8PrivateKeyPem())
-                    } finally { $leaf.Dispose() }
-                } finally { $key.Dispose() }
-            }
-            $routers += @("    ${id}:",('      rule: "Host(`{0}`)"' -f $name),'      entryPoints: [websecure]',"      service: $id",'      tls:',"        options: $id")
-            $services += @("    ${id}:",'      loadBalancer:','        servers:',"          - url: http://$($route.alias):$($route.port)")
-            $certificates += @("    - certFile: /certificates/$($route.certificate).crt","      keyFile: /certificates/$($route.certificate).key")
-            $options += @("    ${id}:",'      minVersion: VersionTLS12','      sniStrict: true')
-            $zone += "$name. IN A 127.0.0.1"
-        }
-        function Publish-File([string]$Path,[string]$Content) {
-            if ((Test-Path -LiteralPath $Path -PathType Leaf) -and [IO.File]::ReadAllText($Path) -ceq $Content) { return }
-            $tmp = "$Path.next"
-            [IO.File]::WriteAllText($tmp,$Content,[Text.UTF8Encoding]::new($false))
-            [IO.File]::Move($tmp,$Path,$true)
-        }
-        # Desired state is retained before applying route and DNS files.
-        Publish-File $manifest ($state | ConvertTo-Json -Depth 8)
-        Publish-File (Join-Path $dir 'routes/routes.yaml') (($routers+$services+$certificates+$options) -join "`n")
-        Publish-File (Join-Path $dir 'dns/development.test.zone') (($zone -join "`n")+"`n")
-        Publish-File (Join-Path $dir 'dns/Corefile.authoritative') @'
-development.test:53 {
-    file /config/development.test.zone development.test {
-        reload 5s
-    }
-    errors
-}
-.:53 {
-    template IN ANY {
-        rcode REFUSED
-    }
-}
-'@
-        [pscustomobject]@{revision=$state.revision;desiredRoutes=@($state.routes.hostname);state='desired-written-not-protocol-verified';renewed=$renewed;caPath=$caPath}
+        [pscustomobject]@{revision=$state.revision;desiredRoutes=@($state.routes.hostname)+@($enabledHosts);state='desired-written-not-protocol-verified';renewed=$renewed;caPath=$caPath}
     } finally { $ca.Dispose() }
 } finally { $guard.Dispose(); Remove-Item -LiteralPath $guardPath -Force }

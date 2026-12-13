@@ -34,11 +34,15 @@ database() {
 }
 cycle() {
     rows='[]'
+    extra=''
+    if jq -e '.administrationRequired == true' /operations-read/maintenance.json >/dev/null 2>&1; then
+        extra='nuxt-layers-development:seaweed-s3 nuxt-layers-development:mailpit-smtp nuxt-layers-support:pgadmin nuxt-layers-support:valkey-admin nuxt-layers-support:seaweed-admin nuxt-layers-support:application-relay nuxt-layers-support:temporal-relay nuxt-layers-support:control-relay nuxt-layers-support:temporal-ui nuxt-layers-support:temporal-ui-gateway nuxt-layers-support:temporal-frontend-relay'
+    fi
     for group in \
       'nuxt-layers-development:postgres-app' 'nuxt-layers-development:postgres-temporal' 'nuxt-layers-development:temporal' 'nuxt-layers-development:seaweedfs' 'nuxt-layers-development:mailpit' 'nuxt-layers-development:jwks' \
       'nuxt-layers-management:coolify' 'nuxt-layers-management:postgres' 'nuxt-layers-management:redis' 'nuxt-layers-management:management-host' \
       'nuxt-layers-support:proxy' 'nuxt-layers-support:dns' 'nuxt-layers-support:site' \
-      'nuxt-layers-maintenance:temporal-token-renewal' 'nuxt-layers-maintenance:ingress-renewal'; do
+      'nuxt-layers-maintenance:temporal-token-renewal' 'nuxt-layers-maintenance:ingress-renewal' $extra; do
         project=$(printf '%s' "$group" | cut -d: -f1); service=$(printf '%s' "$group" | cut -d: -f2)
         value=$(observe_container "$project" "$service")
         rows=$(printf '%s' "$rows" | jq -c --arg project "$project" --arg service "$service" --arg state "$value" '.+[{project:$project,service:$service,state:$state}]') || return 1

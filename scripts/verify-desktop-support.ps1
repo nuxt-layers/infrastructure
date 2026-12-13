@@ -5,5 +5,7 @@ if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -n
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\support'
 $ca = Join-Path $dir 'authority/ca.crt'
 if (-not (Test-Path $ca)) { throw 'Provision the local ingress CA first.' }
-node (Join-Path $PSScriptRoot '../desktop/support/verify.mjs') $ca
+$registry=Get-Content -LiteralPath (Join-Path $dir 'routes.json') -Raw | ConvertFrom-Json
+$operatorHosts=@($registry.operatorRoutes.hostname | Where-Object { $_ })
+node (Join-Path $PSScriptRoot '../desktop/support/verify.mjs') $ca @operatorHosts
 if (Test-Path -LiteralPath (Join-Path $dir 'administration/profile.json')) { & (Join-Path $PSScriptRoot 'verify-desktop-administration.ps1') }

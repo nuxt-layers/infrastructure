@@ -2,7 +2,9 @@
 services:
   seaweedfs:
     ports: !reset []
-    networks: !override [object-private]
+    networks: !override
+      object-private:
+        aliases: [seaweedfs-backend]
   seaweed-s3:
     image: ${S3_RELAY_IMAGE:?Assessed S3 relay required}
     pull_policy: never
@@ -20,6 +22,30 @@ services:
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
+  mailpit:
+    ports: !reset []
+    networks: !override
+      mail-private:
+        aliases: [mailpit-backend]
+  mailpit-smtp:
+    image: ${S3_RELAY_IMAGE:?Assessed protocol relay required}
+    pull_policy: never
+    restart: unless-stopped
+    command: ["--entrypoints.smtp.address=:1025", "--providers.file.filename=/relay.yaml", "--api=false", "--global.checknewversion=false", "--global.sendanonymoususage=false"]
+    volumes: ["../desktop/administration/smtp-relay.yaml:/relay.yaml:ro"]
+    networks:
+      application:
+        aliases: [mailpit]
+      mail-private: {}
+    ports: ["127.0.0.1:1025:1025"]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
 networks:
   object-private:
+    internal: true
+  mail-private:
     internal: true

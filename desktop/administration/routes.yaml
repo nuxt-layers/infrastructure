@@ -42,6 +42,17 @@ http:
       service: operator-seaweed-volume
       middlewares: [operator-auth]
       tls: {options: route-seaweed-volume}
+    operator-mailpit:
+      rule: "Host(`mailpit.development.test`)"
+      entryPoints: [websecure]
+      service: operator-mailpit
+      middlewares: [operator-auth]
+      tls: {options: route-mailpit}
+    operator-temporal:
+      rule: "Host(`temporal-ui.development.test`)"
+      entryPoints: [websecure]
+      service: operator-temporal
+      tls: {options: route-temporal-ui}
   middlewares:
     operator-auth:
       basicAuth:
@@ -49,6 +60,12 @@ http:
         removeHeader: true
         realm: Nuxt Layers infrastructure operators
   services:
+    operator-temporal:
+      loadBalancer:
+        servers: [{url: "http://temporal-ui-gateway:8080"}]
+    operator-mailpit:
+      loadBalancer:
+        servers: [{url: "http://mailpit-backend:8025"}]
     operator-pgadmin:
       loadBalancer:
         servers: [{url: "http://pgadmin:80"}]
@@ -60,10 +77,10 @@ http:
         servers: [{url: "http://seaweed-admin:12535"}]
     operator-seaweed-filer:
       loadBalancer:
-        servers: [{url: "http://seaweedfs:8888"}]
+        servers: [{url: "http://seaweedfs-backend:8888"}]
     operator-seaweed-master:
       loadBalancer:
-        servers: [{url: "http://seaweedfs:9333"}]
+        servers: [{url: "http://seaweedfs-backend:9333"}]
     operator-seaweed-volume:
       loadBalancer:
-        servers: [{url: "http://seaweedfs:8080"}]
+        servers: [{url: "http://seaweedfs-backend:8080"}]

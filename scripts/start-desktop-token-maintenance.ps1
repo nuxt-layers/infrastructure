@@ -42,6 +42,11 @@ foreach ($m in @(
     $mode=if ($m.ro) { ',readonly' } else { '' }
     $mounts+=@('--mount',"type=bind,src=$($m.source),dst=$($m.target)$mode")
 }
+if ($reviewed.TEMPORAL_UI_IMAGE) {
+    $gateway=Join-Path $security 'ui-gateway'
+    if (-not (Test-Path -LiteralPath $gateway -PathType Container) -or $gateway -match '[,\r\n"]' -or ((Get-Item -LiteralPath $gateway -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid Temporal UI renewal directory.' }
+    $mounts+=@('--mount',"type=bind,src=$gateway,dst=/ui-gateway")
+}
 $existing=@(docker ps -aq --filter "name=^/$name$")
 if ($existing.Count) {
     $entry=@(docker inspect $existing[0] | Out-String | ConvertFrom-Json)[0]

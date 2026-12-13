@@ -5,6 +5,7 @@ $dir=Join-Path $base 'development/temporal-security'
 if (-not (Test-Path (Join-Path $dir 'enabled'))) { throw 'Temporal security not configured.' }
 $files=@('authority/ca.crt','authority/jwt.crt','server/internode.crt','server/frontend.crt','operator/client.crt')
 $files+=@(Get-ChildItem -LiteralPath (Join-Path $dir 'consumers') -Directory | ForEach-Object { "consumers/$($_.Name)/client.crt" })
+if (Test-Path -LiteralPath (Join-Path $dir 'ui-client')) { $files+='ui-client/client.crt' }
 $now=[datetime]::UtcNow
 $results=foreach ($file in $files) {
     $path=Join-Path $dir $file

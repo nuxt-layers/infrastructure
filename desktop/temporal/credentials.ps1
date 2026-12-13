@@ -84,3 +84,41 @@ function New-DesktopTemporalAuthority([string]$dir) {
     New-DesktopTemporalLeaf $authority 'temporal' (Join-Path $dir 'server') 'frontend' $true $false
     New-DesktopTemporalLeaf $authority 'desktop-operator' (Join-Path $dir 'operator') 'client' $false $true
 }
+ 
+# The infrastructure operator can inspect workflow state across namespaces, but
+# cannot mutate it. Keep the bearer server-side in the private gateway.
+function Write-DesktopTemporalUiRoute([string]$AuthorityDirectory,[string]$GatewayDirectory) {
+    $token=New-DesktopTemporalToken $AuthorityDirectory 'desktop-ui-reader' @('temporal-system:read') 30
+    $route=@'
+http:
+  routers:
+    ui:
+      rule: "Host(`temporal-ui.development.test`)"
+      entryPoints: [ui]
+      service: ui
+      middlewares: [operator-auth, scoped-token]
+  middlewares:
+    operator-auth:
+      basicAuth:
+        usersFile: /operator-gate/users
+        removeHeader: true
+        realm: Nuxt Layers infrastructure operators
+    scoped-token:
+      headers:
+        customRequestHeaders:
+          Authorization: "Bearer TOKEN_PLACEHOLDER"
+          X-Forwarded-Proto: "https"
+          Grpc-Metadata-Authorization: ""
+          Authorization-Extras: ""
+          Grpc-Metadata-Authorization-Extras: ""
+          Caller-Type: ""
+          Grpc-Metadata-Caller-Type: ""
+  services:
+    ui:
+      loadBalancer:
+        servers: [{url: "http://temporal-ui:8080"}]
+'@
+    $path=Join-Path $GatewayDirectory 'route.yaml'
+    Write-DesktopPrivateText "$path.next" ($route.Replace('TOKEN_PLACEHOLDER',$token))
+    [IO.File]::Move("$path.next",$path,$true)
+}

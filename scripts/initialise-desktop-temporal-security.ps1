@@ -29,5 +29,20 @@ try {
     }
     foreach ($file in @('authority/ca.crt','server/internode.crt','server/frontend.crt','operator/client.crt')) { Assert-DesktopTemporalCertificate (Join-Path $dir $file) }
     if ((Get-Content -LiteralPath (Join-Path $dir 'admin-image') -Raw) -ne $lock.TEMPORAL_ADMIN_IMAGE) { throw 'Reviewed CLI image differs from persisted configuration.' }
+    if ($lock.TEMPORAL_UI_IMAGE) {
+        Assert-DesktopRuntimeImage $lock.TEMPORAL_UI_IMAGE 'TEMPORAL_UI_IMAGE'
+        $client=Join-Path $dir 'ui-client'
+        $gateway=Join-Path $dir 'ui-gateway'
+        if (-not (Test-Path -LiteralPath $client) -and -not (Test-Path -LiteralPath $gateway)) {
+            $null=New-Item -ItemType Directory -Path $client,$gateway
+            Copy-Item -LiteralPath (Join-Path $dir 'authority/ca.crt') -Destination (Join-Path $client 'ca.crt')
+            New-DesktopTemporalLeaf (Join-Path $dir 'authority') 'desktop-ui-reader' $client 'client' $false $true
+            Write-DesktopTemporalUiRoute (Join-Path $dir 'authority') $gateway
+        }
+        foreach ($file in @('ui-client/ca.crt','ui-client/client.crt','ui-client/client.key','ui-gateway/route.yaml')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $dir $file) -PathType Leaf)) { throw 'Incomplete Temporal UI credential state.' }
+        }
+        Assert-DesktopTemporalCertificate (Join-Path $client 'client.crt')
+    }
     Write-DesktopPrivateText (Join-Path $dir 'enabled') 'desktop-h2-v1'
 } finally { $guard.Dispose() }

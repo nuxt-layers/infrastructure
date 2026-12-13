@@ -26,7 +26,9 @@ $null = New-Item -ItemType Directory -Force -Path $dir
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 icacls $dir /inheritance:r /grant:r "*${sid}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Could not restrict maintenance configuration.' }
-$config = @{ imageLock=(Resolve-Path -LiteralPath $ImageLock).Path; databaseBackup=[bool]$EnableDatabaseBackup }
+$lockPath=(Resolve-Path -LiteralPath $ImageLock).Path
+$lock=Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json -AsHashtable
+$config = @{ imageLock=$lockPath; databaseBackup=[bool]$EnableDatabaseBackup; administrationRequired=[bool]$lock.TEMPORAL_UI_IMAGE }
 if ($EnableDatabaseBackup -and -not (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers\development\backrest\enabled'))) { throw 'Enable database backup first.' }
 if ($FileSourceDirectory -or $FileRepositoryDirectory -or $FilePasswordFile) {
     if (-not ($FileSourceDirectory -and $FileRepositoryDirectory -and $FilePasswordFile)) { throw 'Supply all three file-backup paths.' }

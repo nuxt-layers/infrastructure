@@ -29,7 +29,7 @@ This checks container policy and TCP connectivity, not full protocol acceptance.
 | Temporal frontend | 127.0.0.1:7233 |
 | SeaweedFS S3 | http://127.0.0.1:8333 |
 | SMTP capture | 127.0.0.1:1025 |
-| Mailpit UI | http://127.0.0.1:8025 |
+| Mailpit UI | https://mailpit.development.test (assessed Desktop profile); legacy synthetic-only profile: http://127.0.0.1:8025 |
 
 Temporal persistence has no published port. See LOCAL-BACKEND.md for shared configuration boundaries and APPLICATION-INTEGRATION.md for host-owned clients. Bootstrap database and S3 operator identities are not consumer runtime identities. The full Desktop profile now contains scoped credential provisioning, backup tooling, prepared Jena runtime and authenticated Temporal configuration; see the full provisioning guide. Owner integrated acceptance remains outstanding. Do not activate backup automation until a protected independent backup destination and restore procedure are established.
 

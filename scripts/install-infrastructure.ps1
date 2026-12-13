@@ -51,9 +51,10 @@ try {
     $candidateManagement="nuxt-layers/desktop-management:clean-$revision"
     $candidateOntology="nuxt-layers/desktop-ontology:clean-$revision"
     if ($Stage -eq 'Prepare') {
+        & (Join-Path $PSScriptRoot 'verify-desktop-preparation-source.ps1')
         $deps=& (Join-Path $PSScriptRoot 'prepare-desktop-dependencies.ps1') -Destination (Join-Path $generation 'inputs')
         $lock=Get-Content -Raw -LiteralPath $deps.ImageLock | ConvertFrom-Json -AsHashtable
-        foreach ($key in @('PGADMIN_IMAGE','VALKEY_ADMIN_IMAGE','TEMPORAL_SERVER_IMAGE','TEMPORAL_ADMIN_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','RESTIC_IMAGE','DOCKER_CLI_IMAGE','MANAGEMENT_BASE_IMAGE','GO_BUILD_IMAGE','NODE_BUILD_IMAGE','NGINX_IMAGE','MAINTENANCE_IMAGE')) {
+        foreach ($key in @('PGADMIN_IMAGE','VALKEY_ADMIN_IMAGE','TEMPORAL_UI_IMAGE','TEMPORAL_SERVER_IMAGE','TEMPORAL_ADMIN_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','RESTIC_IMAGE','DOCKER_CLI_IMAGE','MANAGEMENT_BASE_IMAGE','GO_BUILD_IMAGE','NODE_BUILD_IMAGE','NGINX_IMAGE','MAINTENANCE_IMAGE')) {
             if ($lock[$key] -notmatch '@sha256:[a-f0-9]{64}$') { throw "Reviewed digest required: $key" }
         }
         if (Test-Path -LiteralPath $planPath) {
@@ -127,8 +128,10 @@ try {
     if ((Get-LocalInfrastructureImageId $candidatePostgresBase) -ne $plan.images.postgresBase) { throw 'Exact reviewed PostgreSQL base not available.' }
     if ((Get-LocalInfrastructureImageId $candidateOntology) -ne $plan.images.ontology) { throw 'Exact reviewed ontology image not available.' }
     Assert-PreparedSecurityReview -PlanPath $planPath -AssessmentPath $SecurityAssessment -AcceptSecurityReview:$AcceptSecurityReview
-    # Fail closed on findings or an unavailable scanner before any installation mutation.
-    & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath -ScannerTimeoutSeconds $ScannerTimeoutSeconds
+    # Retirement and installation consume the same current, exact, independently
+    # reviewed assessment. Assert-PreparedSecurityReview verifies the complete
+    # image closure, identity, evidence hashes and 24-hour freshness at each gate.
+    # A changed or stale assessment requires Assess, not a rebuild or implicit rescan.
     Assert-CleanDesktopInfrastructure
     $repo=Resolve-IndependentInfrastructureDirectory $DatabaseBackupRoot $base
     $keys=Resolve-IndependentInfrastructureDirectory $RecoveryKeyDirectory $base
