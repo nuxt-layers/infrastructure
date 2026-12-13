@@ -23,7 +23,7 @@ Preparation retains the plan before assessing it. Scout writes timestamped local
 
     .\scripts\install-infrastructure.ps1 -Stage Assess -PreparedPlan '<existing prepared.json>'
 
-A successful scan is not security acceptance. Review the remaining CVEs, source licences, provenance retention, and privileged execution. New prepared plans include the ontology derivative and the immutable management-host base. Earlier plans lack these inputs; they are suitable only for historical vulnerability assessment. Full runtime closure review and an enforced retirement gate remain outstanding. Do not retire or install until these gaps and the security review have been resolved.
+A successful scan is not security acceptance. Review the remaining CVEs, source licences, provenance retention, and privileged execution. New prepared plans include the ontology derivative and the immutable management-host base. Earlier plans lack these inputs; they are suitable only for historical vulnerability assessment. Confirm full runtime closure before acceptance. The destructive retirement and clean installation commands require the exact prepared plan, a complete successful security assessment no more than 24 hours old and explicit operator security review acceptance. The gate checks current image identities, plan and lock hashes, image coverage, finding status and retained report hashes. It does not independently establish licence compliance, runtime isolation, provenance authenticity or risk treatment. Do not retire or install until these gaps and the security review have been resolved.
 
 For the disposable installation observed 13 December 2026, retain the independent UTC publisher/witness and Windows settings. Retain all source repositories, unrelated Docker resources, reviewed dependency cache, independent repositories and recovery keys. Existing archive volumes are not independent recovery custody. Confirm that all old test data may be destroyed; export anything that must survive first.
 
@@ -31,13 +31,13 @@ Preview only:
 
     .\scripts\retire-desktop-installation.ps1 -DestroyDisposableInstallation -WhatIf
 
-Inspect the selected resources and resolve any foreign mounts, active tasks, recovery dependencies or interrupted operations. Only after explicit owner destruction approval repeat without WhatIf. Do not use Docker system prune. Do not erase the independent UTC installation. No retirement is implied by Prepare.
+Inspect the selected resources and resolve any foreign mounts, active tasks, recovery dependencies or interrupted operations. Only after full security review and explicit owner destruction approval repeat without WhatIf, supplying -PreparedPlan, -SecurityAssessment (the reviewed summary.json) and -AcceptSecurityReview. This switch acknowledges the reviewed residual CVEs, licences, provenance, privileged execution and complete runtime coverage; it is not permission to waive the automated findings gate. Do not use Docker system prune. Do not erase the independent UTC installation. No retirement is implied by Prepare.
 
 ## Install after approved retirement
 
 Choose two separate existing empty protected directories outside LOCALAPPDATA/NuxtLayers, on independently held storage where possible: one for database repositories and one for the database recovery keys. Use new repositories per installation. Verify the real physical failure domains, access control and key custody; directory separation alone is insufficient.
 
-    .\scripts\install-infrastructure.ps1 -Stage Install -DatabaseBackupRoot '<approved empty directory>' -RecoveryKeyDirectory '<approved separate empty directory>' -ConfirmIndependentRecoveryCustody -AcceptReviewedDependencies -AcceptLocalResidualRisk -AcceptManagementAuthority -AcceptDatabaseRestart
+    .\scripts\install-infrastructure.ps1 -Stage Install -DatabaseBackupRoot '<approved empty directory>' -RecoveryKeyDirectory '<approved separate empty directory>' -ConfirmIndependentRecoveryCustody -AcceptReviewedDependencies -AcceptLocalResidualRisk -AcceptManagementAuthority -AcceptDatabaseRestart -SecurityAssessment '<reviewed summary.json>' -AcceptSecurityReview
 
 Do not copy this command with placeholder paths unchanged. The command refuses pre-existing installation resources and binds the preparation to the exact checkout. It generates fresh configuration and credentials, and retains earlier local image identities. Independent database key copies are created without overwrite and verified before initial backup. Protect them separately from data. An interrupted installation leaves evidence and an intent marker; do not blindly rerun, delete the marker or remove data. Reconcile the actual stage and dependencies first.
 

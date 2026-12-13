@@ -4,6 +4,8 @@
 param(
     [ValidateSet('Prepare','Assess','Install')][string]$Stage='Prepare',
     [string]$PreparedPlan,
+    [string]$SecurityAssessment,
+    [switch]$AcceptSecurityReview,
     [string]$DatabaseBackupRoot,
     [string]$RecoveryKeyDirectory,
     [switch]$ConfirmIndependentRecoveryCustody,
@@ -96,6 +98,7 @@ try {
         (Get-LocalInfrastructureImageId $candidateBase) -ne $plan.images.application -or (Get-LocalInfrastructureImageId $candidateApp) -ne $plan.images.applicationBackup -or (Get-LocalInfrastructureImageId $candidateTemporal) -ne $plan.images.temporalBackup) { throw 'Exact reviewed candidate is not available.' }
     if ((Get-LocalInfrastructureImageId $candidateCoolify) -ne $plan.images.coolify -or (Get-LocalInfrastructureImageId $candidateManagement) -ne $plan.images.management) { throw 'Exact reviewed management images not available.' }
     if ((Get-LocalInfrastructureImageId $candidateOntology) -ne $plan.images.ontology) { throw 'Exact reviewed ontology image not available.' }
+    Assert-PreparedSecurityReview -PlanPath $planPath -AssessmentPath $SecurityAssessment -AcceptSecurityReview:$AcceptSecurityReview
     # Fail closed on findings or an unavailable scanner before any installation mutation.
     & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath
     Assert-CleanDesktopInfrastructure

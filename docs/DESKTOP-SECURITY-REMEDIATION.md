@@ -23,7 +23,7 @@ BuildKit metadata and requested attestations are not proof that the attestations
 - Pin and review base images and the relevant build/runtime dependencies. Verify PostgreSQL 18, extension and recovery compatibility.
 - Review control-plane authority, root execution, mounts, capabilities, network boundaries and licence obligations. Retain necessary privileges only with explicit justification.
 - Verify actual SBOM and provenance attestations and preserve evidence tied to the final candidate.
-- Enforce security acceptance before destructive retirement and clean installation; no generic residual-risk switch may waive this requirement.
+- Verify the prepared-plan and assessment gate before destructive retirement and clean installation. It requires explicit operator security review acceptance and successful assessment within 24 hours; no generic residual-risk switch may waive the automated check. It is an operator workflow guard, not protection against a malicious local Docker administrator. Legacy specialist reconciliation and production remain separate boundaries.
 - Perform separately authorised verification, including negative security, provider functionality and independent recovery.
 
 No retirement or installation is authorised by this document or a successful Scout scan.
