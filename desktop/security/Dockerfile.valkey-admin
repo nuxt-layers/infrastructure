@@ -8,6 +8,7 @@ RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 # Update the runtime without retaining the package installation tools.
+ENV NODE_VERSION=22.24.0
 WORKDIR /app
 RUN --mount=type=bind,from=node-release,source=/node.tar.gz,target=/tmp/node.tar.gz \
     set -eu; \

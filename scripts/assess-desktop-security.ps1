@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string]$PreparedPlan,
     [string]$ReportRoot,
     [string]$ResumeAssessment,
+    [string]$ReuseAssessment,
     [ValidateRange(60,3600)][int]$ScannerTimeoutSeconds=600
 )
 $ErrorActionPreference='Stop'
@@ -61,6 +62,24 @@ for ($p=Get-Item -LiteralPath $ReportRoot; $p; $p=$p.Parent) {
 $planHash=(Get-FileHash -LiteralPath $planPath -Algorithm SHA256).Hash
 $version=(docker scout version | Out-String).Trim()
 if (-not $version) { throw 'Docker Scout version unavailable.' }
+if ($ReuseAssessment -and $ResumeAssessment) { throw 'Choose one evidence reuse mode.' }
+$reused=$null
+$reuseDirectory=$null
+if ($ReuseAssessment) {
+    $reusePath=(Resolve-Path -LiteralPath $ReuseAssessment).Path
+    $reuseDirectory=Split-Path -Parent $reusePath
+    $oldGeneration=Split-Path -Parent (Split-Path -Parent $reuseDirectory)
+    $oldPlanPath=Join-Path $oldGeneration 'prepared.json'
+    $oldPlan=Get-Content -LiteralPath $oldPlanPath -Raw | ConvertFrom-Json -AsHashtable
+    $oldSummary=Get-Content -LiteralPath $reusePath -Raw | ConvertFrom-Json -AsHashtable
+    $oldSession=Get-Content -LiteralPath (Join-Path $reuseDirectory 'session.json') -Raw | ConvertFrom-Json -AsHashtable
+    $oldStarted=[datetimeoffset]::Parse([string]$oldSummary.startedAt)
+    $oldEnded=[datetimeoffset]::Parse([string]$oldSummary.assessedAt)
+    if ([IO.Path]::GetFileName($reusePath) -cne 'summary.json' -or -not (Test-InfrastructurePathWithin $oldGeneration (Join-Path (Get-DesktopInfrastructureRoot) 'dependencies')) -or $oldSummary.schemaVersion -ne 1 -or $oldPlan.schemaVersion -ne 1 -or $oldSummary.revision -cne $oldPlan.revision -or $oldSummary.preparedPlanHash -ne (Get-FileHash -LiteralPath $oldPlanPath -Algorithm SHA256).Hash -or $oldSession.planHash -ne $oldSummary.preparedPlanHash -or $oldSummary.lockHash -ne $oldPlan.lockHash -or $oldPlan.lockHash -ne $plan.lockHash -or $oldSession.startedAt -cne $oldSummary.startedAt -or $oldStarted -gt $oldEnded -or $oldEnded -gt [datetimeoffset]::UtcNow.AddMinutes(1)) { throw 'Prior assessment evidence does not match its original plan and source lock.' }
+    foreach ($path in @($reuseDirectory,$oldGeneration)) { for ($parent=Get-Item -LiteralPath $path; $parent; $parent=$parent.Parent) { if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Prior assessment contains a reparse point.' } } }
+    if ($oldStarted -lt [datetimeoffset]::UtcNow.AddHours(-24) -or $oldSession.scoutVersion -cne $version) { Write-Warning 'Prior assessment expired or scanner changed; reassessing existing images without rebuilding.' }
+    else { $reused=$oldSummary }
+}
 if ($ResumeAssessment) {
     $directory=(Resolve-Path -LiteralPath $ResumeAssessment).Path
     if (-not (Test-InfrastructurePathWithin $directory $ReportRoot) -or $directory -eq $ReportRoot -or (Test-Path -LiteralPath (Join-Path $directory 'summary.json'))) {
@@ -83,7 +102,8 @@ if ($ResumeAssessment) {
         throw 'Interrupted assessment does not match the current plan, scanner or freshness window.'
     }
 } else {
-    $session=@{planHash=$planHash;scoutVersion=$version;startedAt=[datetimeoffset]::UtcNow.ToString('o')}
+    $session=@{planHash=$planHash;scoutVersion=$version;startedAt=if ($reused) { $reused.startedAt } else { [datetimeoffset]::UtcNow.ToString('o') }}
+    if ($reused) { $session.reusedFrom=$reusePath; $session.reusedSummaryHash=(Get-FileHash -LiteralPath $reusePath -Algorithm SHA256).Hash }
     $session | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $sessionPath -Encoding utf8
     $version | Set-Content -LiteralPath (Join-Path $directory 'scout-version.txt') -Encoding utf8
 }
@@ -145,6 +165,34 @@ $results=@(foreach ($name in $references.Keys) {
                 continue
             }
             throw "Checkpoint evidence differs for $name; start a fresh assessment."
+        }
+        if ($reused) {
+            $matches=@($reused.images | Where-Object { $_.name -ceq $name -and $_.reference -ceq $reference -and $_.imageId -ceq $id -and $_.role -ceq $entry.role })
+            if ($matches.Count -eq 1) {
+                $previous=$matches[0]
+                $valid=($previous.state -ceq 'no-fixable-critical-high-reported' -and $previous.fixableExitCode -eq 0 -and $previous.effectiveFixableExitCode -eq 0) -or
+                    ($previous.role -ceq 'build-source' -and $previous.state -ceq 'fixable-critical-high' -and $previous.fixableExitCode -eq 2) -or
+                    ($previous.name -ceq 'candidate-coolify' -and $previous.role -ceq 'runtime' -and $previous.state -ceq 'reviewed-not-affected' -and $previous.fixableExitCode -eq 2 -and $previous.effectiveFixableExitCode -eq 0)
+                if ($valid) {
+                    $suffixes=@('fixable.txt','cves.sarif.json','spdx.json')
+                    if ($previous.state -ceq 'reviewed-not-affected') { $suffixes+=@('openvex.json','effective-fixable.txt') }
+                    foreach ($suffix in $suffixes) {
+                        $file="$name.$suffix"
+                        $from=Join-Path $reuseDirectory $file
+                        if ($previous.reports[$file] -notmatch '^[a-fA-F0-9]{64}$' -or $previous.reports[$file] -ne (Get-FileHash -LiteralPath $from -Algorithm SHA256).Hash) { throw "Prior security evidence differs: $file" }
+                        $to=Join-Path $directory $file
+                        Copy-Item -LiteralPath $from -Destination $to
+                        if ($previous.reports[$file] -ne (Get-FileHash -LiteralPath $to -Algorithm SHA256).Hash) { throw "Copied security evidence differs: $file" }
+                    }
+                    if ($previous.state -ceq 'reviewed-not-affected') { Assert-CloudflaredApplicabilityEvidence $previous $directory }
+                    $previous.reusedFrom=$reusePath
+                    $previous | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$checkpoint.next" -Encoding utf8
+                    [IO.File]::Move("$checkpoint.next",$checkpoint,$true)
+                    Write-Host "  reused exact-image evidence: $($previous.state)"
+                    [pscustomobject]$previous
+                    continue
+                }
+            }
         }
         $target="local://$id"
         $fixable=Join-Path $directory "$name.fixable.txt"
@@ -208,6 +256,7 @@ $summary=[ordered]@{
     missingPreparedOntology=(-not [bool]$plan.images.ontology);missingPreparedPostgresBase=(-not [bool]$plan.images.postgresBase);missingPreparedProviders=(-not [bool]$plan.runtimeLock)
     state=if ($blocked.Count -or -not $plan.runtimeLock -or -not $plan.images.postgresBase -or -not $plan.images.ontology) { 'blocked' } else { 'scan-complete-review-required' }
     images=$results
+    reusedAssessment=if ($reused) { $reusePath } else { $null }
 }
 $summary | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $directory 'summary.json') -Encoding utf8
 Write-Host "Assessment revision: $($plan.revision)"
