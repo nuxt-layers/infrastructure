@@ -24,6 +24,11 @@ function Get-DesktopBackupOverlay([string]$ConfigDirectory,[string]$Root) {
         }
         $argsList += @('--env-file',(Join-Path $ConfigDirectory 'backrest/repositories.env'),'-f',(Join-Path $Root 'desktop/compose.backup.external.yaml'))
     }
+    . (Join-Path $PSScriptRoot 'desktop-backup-retention.ps1')
+    if (Get-DesktopBackupRetention $ConfigDirectory) {
+        if (-not $repositories) { throw 'Retention requires an independent repository profile.' }
+        $argsList += @('-f',(Join-Path $Root 'desktop/compose.backup.retention.yaml'))
+    }
     return $argsList
 }
 function Assert-NoLegacyDesktopProfile([string]$ConfigDirectory) {

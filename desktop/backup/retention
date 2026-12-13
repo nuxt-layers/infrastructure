@@ -1,0 +1,30 @@
+#!/bin/sh
+# Called only following a successful backup. Native expiry owns WAL and chains.
+set -eu
+policy=/run/config/backup-retention.json
+[ -f "$policy" ] || exit 0
+[ "${DESKTOP_BACKUP_SCHEDULER:-0}" = 1 ] || exit 1
+case "${DESKTOP_BACKUP_SCOPE:-}" in
+    application) key=applicationDays ;;
+    temporal) key=temporalDays ;;
+    *) exit 1 ;;
+esac
+# A repository-wide hold protects every chain, including archived WAL.
+[ ! -e /backup/.nuxt-layers-retention-hold ] || { echo 'Retention held; no expiry performed.'; exit 0; }
+days=$(jq -er --arg key "$key" 'select(.schemaVersion==1) | .[$key] | select(type=="number" and floor==. and .>=1 and .<=3650)' "$policy")
+minimum=$(jq -er '.minimumFullBackups | select(type=="number" and floor==. and .>=2 and .<=100)' "$policy")
+now=$(date +%s)
+# A conservative one-hour margin avoids the age boundary crossing during expiry.
+cutoff=$((now-days*86400+3600))
+info=$(pgbackrest --stanza=desktop --repo=1 --output=json info)
+recent=$(printf '%s' "$info" | jq -er --argjson cutoff "$cutoff" --argjson now "$now" '
+    select(type=="array" and length==1) | .[0] |
+    select(.name=="desktop" and .status.code==0 and (.backup|type)=="array") |
+    select(all(.backup[]; (.timestamp.start|type)=="number" and .timestamp.start<=$now and (.timestamp.stop|type)=="number" and .timestamp.stop<=$now)) |
+    [.backup[] | select(.type=="full" and .error==false and .timestamp.start >= $cutoff)] | length')
+if [ "$recent" -lt "$minimum" ]; then
+    echo 'Retention deferred: minimum recent successful full backups not established.'
+    exit 0
+fi
+# No aggressive archive expiry or independent differential expiration.
+pgbackrest --stanza=desktop --repo=1 --repo1-retention-full-type=time --repo1-retention-full="$days" expire

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "applicationDays": 14,
+  "temporalDays": 14,
+  "minimumFullBackups": 2,
+  "objectDays": 14,
+  "fileDays": 30,
+  "minimumSnapshots": 2
+}

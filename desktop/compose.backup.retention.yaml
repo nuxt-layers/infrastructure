@@ -1,0 +1,12 @@
+# Fresh Desktop installations only; loaded only when a protected policy exists.
+services:
+  postgres-app:
+    environment:
+      DESKTOP_BACKUP_SCOPE: application
+    volumes:
+      - "${LOCAL_CONFIG_DIR:?Required}/backrest/retention.json:/run/config/backup-retention.json:ro"
+  postgres-temporal:
+    environment:
+      DESKTOP_BACKUP_SCOPE: temporal
+    volumes:
+      - "${LOCAL_CONFIG_DIR:?Required}/backrest/retention.json:/run/config/backup-retention.json:ro"
