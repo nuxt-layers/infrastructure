@@ -1,0 +1,22 @@
+# Rebuild the same upstream privilege-drop utility for Coolify's PostgreSQL 15.
+ARG PROVIDER_BASE
+ARG GO_IMAGE
+FROM ${GO_IMAGE} AS build
+ENV GOTOOLCHAIN=local CGO_ENABLED=0
+WORKDIR /src
+RUN git init . \
+    && git fetch --depth 1 https://github.com/tianon/gosu.git 29b939aa5bd4dc588af765b8248f6e39150d2565 \
+    && git checkout --detach FETCH_HEAD \
+    && test "$(git rev-parse HEAD)" = 29b939aa5bd4dc588af765b8248f6e39150d2565 \
+    && go mod download && go mod verify \
+    && mkdir -p /out \
+    && go build -mod=readonly -trimpath -buildvcs=true -o /out/gosu . \
+    && go version -m /out/gosu > /out/gosu-build.txt \
+    && cp LICENSE /out/gosu.LICENSE
+FROM ${PROVIDER_BASE}
+ARG RUNTIME_USER=0
+USER 0
+RUN apk upgrade --no-cache
+COPY --from=build /out/gosu /usr/local/bin/gosu
+COPY --from=build /out/gosu-build.txt /out/gosu.LICENSE /usr/share/nuxt-layers/build-evidence/
+USER ${RUNTIME_USER}

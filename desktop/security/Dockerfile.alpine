@@ -1,0 +1,7 @@
+# Update packages in the provider's original signed Alpine repositories only.
+ARG PROVIDER_BASE
+FROM ${PROVIDER_BASE}
+ARG RUNTIME_USER=0
+USER 0
+RUN apk upgrade --no-cache
+USER ${RUNTIME_USER}

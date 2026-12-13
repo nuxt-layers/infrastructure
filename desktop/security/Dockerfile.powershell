@@ -1,0 +1,20 @@
+# PowerShell is the only required maintenance runtime, not the full SDK.
+ARG PROVIDER_BASE
+FROM ${PROVIDER_BASE}
+ARG TARGETARCH
+RUN set -eu; \
+    case "$TARGETARCH" in \
+        amd64) digest=dba28fb5352c8f4a305ef5bdcbfac321419adb11183197e8a33b5aaf0b75c6e2 ;; \
+        arm64) digest=1e36c4e2523f51e226690cce1dbf659e1d0ea5985655aa52b89b41ec343e8425 ;; \
+        *) echo 'Unsupported PowerShell architecture' >&2; exit 1 ;; \
+    esac; \
+    apt-get update; \
+    apt-get upgrade -y --no-install-recommends; \
+    apt-get install -y --no-install-recommends ca-certificates curl; \
+    curl --fail --silent --show-error --location "https://github.com/PowerShell/PowerShell/releases/download/v7.6.11/powershell_7.6.11-1.deb_$TARGETARCH.deb" -o /tmp/powershell.deb; \
+    printf '%s  /tmp/powershell.deb\n' "$digest" | sha256sum -c -; \
+    apt-get install -y --no-install-recommends /tmp/powershell.deb; \
+    rm -f /tmp/powershell.deb; \
+    apt-get purge -y --auto-remove curl; \
+    rm -rf /var/lib/apt/lists/*
+ENTRYPOINT ["pwsh"]

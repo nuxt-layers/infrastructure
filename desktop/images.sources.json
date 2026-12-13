@@ -16,5 +16,7 @@
   "MAILPIT_IMAGE": "axllent/mailpit:v1.35.1",
   "TEMPORAL_SERVER_IMAGE": "temporalio/server:1.32.3",
   "NGINX_IMAGE": "nginx:1.30.9-alpine",
-  "MAINTENANCE_IMAGE": "mcr.microsoft.com/dotnet/sdk:10.0"
+  "MAINTENANCE_IMAGE": "mcr.microsoft.com/dotnet/sdk:10.0",
+  "NODE_BUILD_IMAGE": "node:24.24.0-alpine3.24",
+  "POWERSHELL_BASE_IMAGE": "ubuntu:24.04"
 }

@@ -1,0 +1,8 @@
+ARG PROVIDER_BASE
+FROM ${PROVIDER_BASE}
+ARG RUNTIME_USER=0
+USER 0
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+USER ${RUNTIME_USER}

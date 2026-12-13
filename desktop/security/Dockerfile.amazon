@@ -1,0 +1,8 @@
+ARG PROVIDER_BASE
+FROM ${PROVIDER_BASE}
+ARG RUNTIME_USER=0
+USER 0
+# Amazon Linux 2023 uses release-versioned repositories. Move to the current
+# signed AL2023 release, not a different distribution or an untrusted mirror.
+RUN dnf upgrade --releasever=latest -y && dnf clean all
+USER ${RUNTIME_USER}
