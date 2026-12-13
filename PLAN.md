@@ -83,3 +83,4 @@ Retain the existing synthetic Mailpit installation and include the approved Zoho
 ## Existing installation upgrade and production equivalence
 
 Use [the staged Desktop upgrade](docs/DESKTOP-UPGRADE.md) for the application PostgreSQL candidate. Inventory before changes; preserve project/volume/credential identities. Reconcile remaining production topology, provider releases, control-plane Redis/Valkey compatibility, controlled Temporal schema upgrades, proxy ownership, maintenance runtime and acceptance-only services using independently reviewed candidates. Do not infer production readiness from local provisioning.
+See [installation baseline and reconciliation boundaries](docs/INFRASTRUCTURE-BASELINE.md) for the reviewed release candidates and ordered remaining provider transitions.

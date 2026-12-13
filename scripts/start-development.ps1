@@ -63,6 +63,12 @@ $expected = @{ 'postgres-app'=@(5432); 'postgres-temporal'=@(); temporal=@(7233)
 if ($secureTemporal) { $expected.jwks = @(); if (-not $rendered.networks.security.internal -or $rendered.services.temporal.environment.TEMPORAL_TLS_REQUIRE_CLIENT_AUTH -ne 'true') { throw 'Authenticated Temporal policy missing.' } }
 if (Compare-Object @($expected.Keys | Sort-Object) @($rendered.services.Keys | Sort-Object)) { throw 'Unexpected service set.' }
 if (-not $rendered.networks.persistence.internal) { throw 'Temporal persistence network must be internal.' }
+$runtime=Get-Content -Raw -LiteralPath (Join-Path $root 'hosting/application-runtime.json') | ConvertFrom-Json -AsHashtable
+$expectedCommand=@($runtime.command)
+if ($backrestEnabled) { $expectedCommand+=@($runtime.archiveCommand) }
+$appService=$rendered.services[$runtime.service]
+if (($appService.command | ConvertTo-Json -Compress) -ne ($expectedCommand | ConvertTo-Json -Compress) -or $appService.restart -ne $runtime.restart) { throw 'Application database runtime differs from shared policy.' }
+Remove-Variable appService
 foreach ($name in $expected.Keys) {
     $service = $rendered.services[$name]
     if ($service.privileged -or $service.network_mode -eq 'host' -or $service.devices -or $service.restart -ne 'unless-stopped') { throw "Unsafe service configuration: $name" }
