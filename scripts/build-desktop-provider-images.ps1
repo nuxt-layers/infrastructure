@@ -18,7 +18,7 @@ if (Test-Path -LiteralPath $path) { throw 'Prepared runtime lock already exists;
 $context=Join-Path $PSScriptRoot '../desktop/security'
 foreach ($role in (Get-DesktopPatchedProviders).Keys) {
     $kind=(Get-DesktopPatchedProviders)[$role]
-    $base=if ($kind -eq 'powershell') {$source.POWERSHELL_BASE_IMAGE} else {$source[$role]}
+    $base=$source[$role]
     if ($base -notmatch '@sha256:[a-f0-9]{64}$') { throw "Immutable provider build source required: $role" }
     $user=(docker image inspect --format '{{.Config.User}}' $base | Out-String).Trim()
     if (-not $user) { $user='0' }

@@ -52,7 +52,7 @@ function Get-PreparedProviderReferences {
         $id=$runtime[$name]
         if ($id -notmatch '^sha256:[a-f0-9]{64}$') { throw "Prepared derivative required: $name" }
         Assert-DesktopRuntimeImage $id $name
-        $base=if ($patched[$name] -eq 'powershell') {$source.POWERSHELL_BASE_IMAGE} else {$source[$name]}
+        $base=$source[$name]
         $actual=(docker image inspect --format '{{index .Config.Labels "org.nuxt-layers.desktop.source"}}' $id | Out-String).Trim()
         if ($base -cne $actual) { throw "Provider source identity differs: $name" }
         $references["provider-$name"]=$id
@@ -61,5 +61,5 @@ function Get-PreparedProviderReferences {
     return $references
 }
 function Get-DesktopBuildOnlyRoles {
-    @('POSTGRES_BASE','GO_BUILD_IMAGE','MANAGEMENT_BASE_IMAGE','COOLIFY_IMAGE','JAVA_IMAGE','NODE_BUILD_IMAGE','POWERSHELL_BASE_IMAGE') + @((Get-DesktopPatchedProviders).Keys)
+    @('POSTGRES_BASE','GO_BUILD_IMAGE','MANAGEMENT_BASE_IMAGE','COOLIFY_IMAGE','JAVA_IMAGE','NODE_BUILD_IMAGE') + @((Get-DesktopPatchedProviders).Keys)
 }

@@ -1,29 +1,46 @@
 # Desktop infrastructure security remediation
 
-Status: evidence collection and build-attestation preparation only. Not an accepted security baseline.
+Status: source-level remediation candidate. Security and operational acceptance are outstanding.
 
-## Known findings at revision 1331103
+## Evidence and treatment
 
-The detailed Docker Scout report is required to identify affected packages, their installed and fixed versions, image layers and the appropriate upstream remediation. Do not replace dependencies merely on the basis of aggregate severity counts.
+Source: Infrastructure-Security-Review.txt supplied by the operator, 13 December 2026, revision 1331103. SHA-256: 4123ccc72d9d505230f97b51091ebf172dd90327ebe5cf0e5d347c3f005d9e7a. Twenty image sections reported 76 critical and 647 high findings under the fixable filters; repeated packages and images are not distinct CVEs. The original evidence remains operator-held.
 
-The management host copies Docker CLI binaries and plugins and previously used an unpinned Debian base. Fresh preparation now resolves that base into the image lock; legacy reconciliation still requires separate review. Its Docker socket is privileged control-plane authority, even without Compose privileged mode. The database images depend on the same PostgreSQL 18 Debian variant and matching extension headers. Preserve the major release, extension compatibility, archive and restore facilities, and independent recovery custody.
+| Affected image or component | Treatment in fresh preparation |
+|---|---|
+| Docker CLI 28.5.2 and management host | Select Docker CLI 29.10.2 (including updated plugins); refresh signed Debian package repositories; resolve management base by digest. Verify the copied Go binaries and actual package closure. |
+| Three PostgreSQL 18 derivatives | Shared patched Bookworm base; keep PostgreSQL major and exact server package; rebuild gosu 1.20 from verified upstream commit with digest-locked Go 1.27.4; enforce util-linux 2.38.1-5+deb12u4, glibc 2.36-9+deb12u15, zlib 1:1.2.13.dfsg-1+deb12u1 and PAM 1.5.2-6+deb12u3 minimum source-package versions. |
+| Coolify PostgreSQL 15 | Preserve its separate control database major version, rebuild gosu using the same upstream commit and update Alpine packages. |
+| Coolify | Update native Alpine packages; replace Node 24.22.3 with 24.24.0 on the matching Alpine branch; replace cloudflared with verified 2026.12.0 release binaries, carrying x/net 0.62.0. Preserve the upstream user. |
+| CoreDNS | Rebuild 1.15.0 at source commit a6fde3fe339c6ec848447e11cc9796be8c97b4e0 with compress 1.20.2 and x/net 0.62.0, retaining upstream non-root identity. |
+| AWS CLI | Select 2.43.6; update Amazon Linux 2023 using signed release repositories; review RPM source-package mapping, including Perl entries. |
+| Temporal server and admin tools, NGINX, restic | Preserve service versions and update packages within each original Alpine branch. |
+| Valkey | Update signed Debian packages, preserving the selected provider version. |
+| Eclipse Temurin ontology runtime | Refresh Ubuntu glibc packages, enforcing 2.39-0ubuntu8.13 or later; preserve Java 21 and Jena. |
+| .NET SDK maintenance image | Remove full SDK from the fresh runtime and use checksum-verified PowerShell 7.6.11 LTS on digest-locked Ubuntu 24.04. |
+| SeaweedFS, Mailpit, Traefik | No findings under supplied scan filters; retain version selections and reassess actual digest-resolved images. |
 
-## Evidence collection
+These changes do not establish that every reported fix is available in a signed supported distribution repository. In particular, review the Debian 13 gcc-14 source-package finding (14.4.0-3 reported as fixed), and check actual PowerShell dependency versions. Do not import packages from an unsupported distribution or suppress the finding to achieve a pass. CoreDNS and cloudflared pseudoversion associations and Amazon RPM source-package mapping require upstream advisory verification against actual source and package evidence; no scanner suppression is implemented.
 
-Use the existing prepared.json from the affected revision with scripts/assess-desktop-security.ps1. The script never pulls, builds, runs or retires images. It resolves local identities from the prepared plan and immutable image lock, includes the direct PostgreSQL 18 base, and requests local Scout analysis only. Missing images and scanner errors are explicit blockers. Reports are written to a new timestamped directory outside disposable installation state by default. Keep the original reports and their recorded hashes.
+## Preparation and evidence
 
-Review the full SARIF results, not only fixable critical/high findings. Review SPDX inventories for exact licence obligations, unknown licences, bundled notices and dependencies not detected by the scanner. Record affected source, upstream advisory, selected fix or removal, compatibility implications and subsequent scan evidence for each finding. Do not suppress findings merely to meet a numerical threshold.
+Use install-infrastructure.ps1 -Stage Prepare from the reviewed clean checkout. Preparation resolves upstream immutable manifests; builds seven platform images and nine provider derivatives; records distinct upstream and local runtime locks, build metadata hashes and image identities; and invokes the assessor. It neither replaces running images nor retires an installation. The containerd image store is required; do not switch image stores with an existing installation without separate review. Package indexes are refreshed from signed supported repositories, not fully frozen snapshots: the reviewed result is the exact prepared image, not a promise of byte-identical future rebuilds. Preserve both locks, plan, metadata and images. An interrupted preparation must be reconciled explicitly before replacing its generation.
 
-BuildKit metadata and requested attestations are not proof that the attestations are present, signed or independently verified. Inspect the actual retained attestations against the final image identities before acceptance. The existing five-image prepared plan has no retrospective build attestation. New preparation builds and assesses the ontology derivative before installation; installation reuses that prepared image. Apache AGE and Jena licence and notice files are retained in their derivative images.
+Reassess without building or pulling with install-infrastructure.ps1 -Stage Assess -PreparedPlan <prepared.json>. Scout records full SARIF, fixable critical/high detail, SPDX inventories and image IDs, with report hashes. The original source images are assessed separately from their patched runtime derivatives. Findings on a build source remain visible for mandatory operator review; the new runtime cannot pass with a fixable critical/high finding, missing image or scan error. Earlier plans are historical only. A successful scan is not approval.
 
-## Remaining acceptance requirements
+BuildKit requests SBOM and minimum provenance attestations and retains metadata. Inspect actual retained attestations for all sixteen builds; metadata alone does not establish retention, authenticity, signing or independent verification. Record exact evidence against candidate identities. The previous five-image preparation has no retrospective build attestation.
 
-- Obtain and review the original detailed CVE report; resolve fixable critical/high findings at source wherever practicable.
-- Confirm complete runtime closure, including any other images invoked by installation, maintenance, recovery or the approved configuration.
-- Pin and review base images and the relevant build/runtime dependencies. Verify PostgreSQL 18, extension and recovery compatibility.
-- Review control-plane authority, root execution, mounts, capabilities, network boundaries and licence obligations. Retain necessary privileges only with explicit justification.
-- Verify actual SBOM and provenance attestations and preserve evidence tied to the final candidate.
-- Verify the prepared-plan and assessment gate before destructive retirement and clean installation. It requires explicit operator security review acceptance and successful assessment within 24 hours; no generic residual-risk switch may waive the automated check. It is an operator workflow guard, not protection against a malicious local Docker administrator. Legacy specialist reconciliation and production remain separate boundaries.
-- Perform separately authorised verification, including negative security, provider functionality and independent recovery.
+## Privileges and licences
 
-No retirement or installation is authorised by this document or a successful Scout scan.
+The management host's Docker socket is privileged control-plane authority even without Compose privileged mode. Keep it on the management boundary only, with local-only published ports and an internal persistence network. Do not mount the socket into application containers. CoreDNS retains its non-root identity and the binding capability only; maintenance workers retain read-only roots, dropped capabilities and no-new-privileges. PostgreSQL retains its upstream privilege-drop and volume initialisation semantics; Coolify retains its upstream application user. These are static design checks, not evidence of effective runtime isolation.
+
+Retain upstream notices, including Apache AGE and Jena licences/notices and gosu/CoreDNS build evidence. Review SPDX package inventories for exact licence obligations, unknown licences, binary redistribution and bundled notices, especially copied Docker plugins, Node, cloudflared and PowerShell. An SBOM is not a licence clearance. Record residual CVEs, actual fixed versions, upstream advisories, provenance, privileged execution and compensating controls before explicit operator approval.
+
+## Acceptance
+
+- Build and scan the exact prepared revision, including all provider derivatives; reconcile remaining findings and establish full actual runtime coverage (including optional recovery, processing and acceptance images if enabled).
+- Verify retained attestations and review licences, privileges and upstream advisories.
+- Verify PostgreSQL 18 extensions, archive/restore, Temporal schema compatibility, management onboarding, DNS/TLS, token renewal, file/object backup and independent recovery under separately authorised verification.
+- Destructive retirement and clean installation require the exact plan, successful assessment no more than 24 hours old and explicit operator acceptance. The gate is a workflow guard, not protection from a malicious local administrator. Native Linux production and existing-install specialist upgrades are separate boundaries.
+
+No retirement or installation is authorised by this document. No build, test, scan or CI execution has been performed as part of the repository change.

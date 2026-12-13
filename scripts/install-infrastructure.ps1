@@ -49,7 +49,7 @@ try {
     if ($Stage -eq 'Prepare') {
         $deps=& (Join-Path $PSScriptRoot 'prepare-desktop-dependencies.ps1') -Destination (Join-Path $generation 'inputs')
         $lock=Get-Content -Raw -LiteralPath $deps.ImageLock | ConvertFrom-Json -AsHashtable
-        foreach ($key in @('TEMPORAL_SERVER_IMAGE','TEMPORAL_ADMIN_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','RESTIC_IMAGE','DOCKER_CLI_IMAGE','MANAGEMENT_BASE_IMAGE','GO_BUILD_IMAGE','NODE_BUILD_IMAGE','POWERSHELL_BASE_IMAGE','NGINX_IMAGE','MAINTENANCE_IMAGE')) {
+        foreach ($key in @('TEMPORAL_SERVER_IMAGE','TEMPORAL_ADMIN_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','RESTIC_IMAGE','DOCKER_CLI_IMAGE','MANAGEMENT_BASE_IMAGE','GO_BUILD_IMAGE','NODE_BUILD_IMAGE','NGINX_IMAGE','MAINTENANCE_IMAGE')) {
             if ($lock[$key] -notmatch '@sha256:[a-f0-9]{64}$') { throw "Reviewed digest required: $key" }
         }
         if (Test-Path -LiteralPath $planPath) {
