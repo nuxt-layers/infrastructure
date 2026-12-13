@@ -6,3 +6,4 @@ $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\support'
 $ca = Join-Path $dir 'authority/ca.crt'
 if (-not (Test-Path $ca)) { throw 'Provision the local ingress CA first.' }
 node (Join-Path $PSScriptRoot '../desktop/support/verify.mjs') $ca
+if (Test-Path -LiteralPath (Join-Path $dir 'administration/profile.json')) { & (Join-Path $PSScriptRoot 'verify-desktop-administration.ps1') }

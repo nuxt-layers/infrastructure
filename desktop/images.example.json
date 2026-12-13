@@ -24,5 +24,7 @@
   "TEMPORAL_SERVER_IMAGE": "",
   "NGINX_IMAGE": "nginx:1.30.9-alpine",
   "MAINTENANCE_IMAGE": "",
-  "NODE_BUILD_IMAGE": ""
+  "NODE_BUILD_IMAGE": "",
+  "PGADMIN_IMAGE": "",
+  "VALKEY_ADMIN_IMAGE": ""
 }

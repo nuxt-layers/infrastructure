@@ -17,5 +17,7 @@
   "TEMPORAL_SERVER_IMAGE": "temporalio/server:1.32.3",
   "NGINX_IMAGE": "nginx:1.30.9-alpine",
   "MAINTENANCE_IMAGE": "ubuntu:24.04",
-  "NODE_BUILD_IMAGE": "node:24.24.0-alpine3.24"
+  "NODE_BUILD_IMAGE": "node:24.24.0-alpine3.24",
+  "PGADMIN_IMAGE": "dpage/pgadmin4:9.20.0",
+  "VALKEY_ADMIN_IMAGE": "ghcr.io/valkey-io/valkey-admin:1.4.0"
 }

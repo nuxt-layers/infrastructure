@@ -1,0 +1,25 @@
+# Fresh assessed Desktop profile: preserve the S3 consumer endpoint but isolate raw storage protocols.
+services:
+  seaweedfs:
+    ports: !reset []
+    networks: !override [object-private]
+  seaweed-s3:
+    image: ${S3_RELAY_IMAGE:?Assessed S3 relay required}
+    pull_policy: never
+    restart: unless-stopped
+    command: ["--entrypoints.s3.address=:8333", "--providers.file.filename=/relay.yaml", "--global.checknewversion=false", "--global.sendanonymoususage=false"]
+    volumes: ["../desktop/administration/s3-relay.yaml:/relay.yaml:ro"]
+    networks:
+      application:
+        aliases: [seaweedfs]
+      object-private: {}
+    ports: ["127.0.0.1:8333:8333"]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+networks:
+  object-private:
+    internal: true

@@ -1,0 +1,10 @@
+tcp:
+  routers:
+    s3:
+      entryPoints: [s3]
+      rule: "HostSNI(`*`)"
+      service: s3
+  services:
+    s3:
+      loadBalancer:
+        servers: [{address: "seaweedfs:8333"}]

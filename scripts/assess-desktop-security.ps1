@@ -210,7 +210,14 @@ $summary=[ordered]@{
     images=$results
 }
 $summary | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $directory 'summary.json') -Encoding utf8
-$results | Select-Object name,imageId,state | Format-Table -AutoSize | Out-Host
-if ($summary.state -eq 'blocked') { throw "Security assessment blocked for $($blocked.Count) image(s); see $directory." }
+Write-Host "Assessment revision: $($plan.revision)"
+$results | Select-Object name,role,imageId,state | Format-Table -AutoSize | Out-Host
+$runtime=@($results | Where-Object role -eq 'runtime')
+$buildSources=@($results | Where-Object role -eq 'build-source')
+Write-Host "Runtime references: $($runtime.Count); build-source references: $($buildSources.Count). Build-source findings require separate review."
+if ($summary.state -eq 'blocked') {
+    $blocked | Select-Object name,role,state | Format-Table -AutoSize | Out-Host
+    throw "Security assessment blocked for $($blocked.Count) image(s) at $($plan.revision); see $directory."
+}
 Write-Host 'No unresolved fixable critical/high findings in assessed runtime images; original findings and any approved applicability evidence remain visible. Build-source findings, residual CVEs, licences, provenance, execution authority and complete runtime coverage still require review.'
 } finally { $guard.Dispose() }

@@ -7,6 +7,8 @@ if ((docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '
 $project = 'nuxt-layers-development'
 $expected = @{ 'postgres-app'=@('5432/tcp'); 'postgres-temporal'=@(); temporal=@('7233/tcp'); seaweedfs=@('8333/tcp'); mailpit=@('1025/tcp','8025/tcp') }
 if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/enabled')) { $expected.jwks = @() }
+$objectPrivate=Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/object-security.env')
+if ($objectPrivate) { $expected.seaweedfs=@(); $expected['seaweed-s3']=@('8333/tcp') }
 $seen = @{}
 $desktopProjects=@($project,'nuxt-layers-management','nuxt-layers-support','nuxt-layers-maintenance')
 $foreignExposures=0
@@ -28,6 +30,10 @@ foreach ($id in @(docker ps -aq)) {
     if ($c.project -ne $project) { continue }
     $name = $c.service
     if (-not $expected.ContainsKey($name) -or $seen.ContainsKey($name)) { throw 'Unexpected or duplicate project service.' }
+    if ($objectPrivate -and $name -eq 'seaweedfs') {
+        $nets=(docker inspect --format '{{json .NetworkSettings.Networks}}' $id | ConvertFrom-Json -AsHashtable)
+        if ($nets.Count -ne 1 -or -not $nets.Contains('nuxt-layers-development_object-private')) { throw 'Raw object API network bypass.' }
+    }
     $seen[$name] = $c
     $actual = @($c.ports.Keys | Where-Object { $c.ports[$_] })
     if ($actual.Count -ne $expected[$name].Count -or ($actual.Count -and (Compare-Object @($actual | Sort-Object) @($expected[$name] | Sort-Object)))) { throw "Unexpected project ports: $name" }

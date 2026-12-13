@@ -1,0 +1,17 @@
+tcp:
+  routers:
+    database:
+      entryPoints: [database]
+      rule: "HostSNI(`*`)"
+      service: database
+    cache:
+      entryPoints: [cache]
+      rule: "HostSNI(`*`)"
+      service: cache
+  services:
+    database:
+      loadBalancer:
+        servers: [{address: "postgres:5432"}]
+    cache:
+      loadBalancer:
+        servers: [{address: "redis:6379"}]

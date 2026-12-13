@@ -28,6 +28,10 @@ The Desktop-only Coolify derivative opts the exact management-host server into t
 
 Prepare an independently held restic repository and an owner-approved consistent export. Use invoke-desktop-file-backup.ps1 -Operation Initialise once, then rerun start-desktop-stack.ps1 with -FileSourceDirectory, -FileRepositoryDirectory and -FilePasswordFile to schedule file backups. For consistent object-provider protection, configure -ObjectRepositoryDirectory, -ObjectPasswordFile and -AcceptObjectDowntime; see [object recovery](DESKTOP-OBJECT-RECOVERY.md). The cold snapshot stops SeaweedFS in the approved window. No live-volume dump or automatic promotion.
 
+## Development web administration
+
+See [operator administration](DESKTOP-ADMINISTRATION.md) for browser addresses, local credentials and provider sign-in. The new profile is assessed with the other runtime images and is not a production exposure.
+
 ## Everyday use
 
 Start Docker Desktop. The persistent provider containers and maintenance workers restart unless explicitly stopped. Quit Docker Desktop (not just close the GUI) to stop the engine and all recurring infrastructure processes. Ontology remains an on-demand isolated invocation. No Windows maintenance tasks are registered. Use:

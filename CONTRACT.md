@@ -2,6 +2,10 @@
 
 Infrastructure is the host build and operational specification, not a Nuxt capability or business persistence owner. Governing architecture: [Infrastructure](https://github.com/nuxt-layers/architecture/blob/master/docs/infrastructure/infrastructure/infrastructure-record.md). Consumers receive only their own host-supplied server-side connections. No provider secrets enter client bundles, source control or diagnostics.
 
+## Desktop operator web interfaces
+
+The development-only operator administration profile uses the existing trusted local ingress hostname. pgAdmin: `https://ingress.development.test:8444`; Valkey Admin: `https://ingress.development.test:8445`; Traefik Dashboard: `https://ingress.development.test:8446/dashboard/`. These are Domain 1 interfaces, not consumer dependencies. See [operator administration](docs/DESKTOP-ADMINISTRATION.md). Temporal and SeaweedFS browser administration remain unprovisioned pending secure integration; the approved requirement is not yet complete.
+
 ## Docker Desktop local connections
 
 | Resource | Windows host endpoint | Scope / supplied material |
