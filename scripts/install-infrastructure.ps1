@@ -6,6 +6,8 @@ param(
     [string]$PreparedPlan,
     [string]$SecurityAssessment,
     [string]$ResumeAssessment,
+    [string]$ReusePreparedPlan,
+    [string]$ReuseAssessment,
     [ValidateRange(60,3600)][int]$ScannerTimeoutSeconds=600,
     [switch]$AcceptSecurityReview,
     [string]$DatabaseBackupRoot,
@@ -37,10 +39,11 @@ New-Item -ItemType Directory -Force -Path $generation | Out-Null
 $guard=[IO.File]::Open((Join-Path $generation 'lifecycle.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     $planPath=Join-Path $generation 'prepared.json'
+    if (($ReusePreparedPlan -and $Stage -ne 'Prepare') -or ($ReuseAssessment -and $Stage -notin @('Prepare','Assess')) -or ($ReuseAssessment -and $ResumeAssessment) -or ($Stage -eq 'Prepare' -and $ReuseAssessment -and -not $ReusePreparedPlan)) { throw 'Use a prior plan only for targeted Prepare, and a prior assessment only for Prepare or Assess.' }
     if ($ResumeAssessment -and $Stage -ne 'Assess') { throw 'ResumeAssessment is only valid with Assess.' }
     if ($Stage -eq 'Assess') {
         $assessmentPlan=if ($PreparedPlan) { $PreparedPlan } else { $planPath }
-        & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $assessmentPlan -ResumeAssessment $ResumeAssessment -ScannerTimeoutSeconds $ScannerTimeoutSeconds
+        & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $assessmentPlan -ResumeAssessment $ResumeAssessment -ReuseAssessment $ReuseAssessment -ScannerTimeoutSeconds $ScannerTimeoutSeconds
         return
     }
     $candidatePostgresBase="nuxt-layers/postgres-base:clean-$revision"
@@ -52,6 +55,10 @@ try {
     $candidateOntology="nuxt-layers/desktop-ontology:clean-$revision"
     if ($Stage -eq 'Prepare') {
         & (Join-Path $PSScriptRoot 'verify-desktop-preparation-source.ps1')
+        if ($ReusePreparedPlan) {
+            . (Join-Path $PSScriptRoot 'desktop-administration-repair.ps1')
+            Import-DesktopAdministrationRepair -PriorPlan $ReusePreparedPlan -Generation $generation -Revision $revision
+        }
         $deps=& (Join-Path $PSScriptRoot 'prepare-desktop-dependencies.ps1') -Destination (Join-Path $generation 'inputs')
         $lock=Get-Content -Raw -LiteralPath $deps.ImageLock | ConvertFrom-Json -AsHashtable
         foreach ($key in @('PGADMIN_IMAGE','VALKEY_ADMIN_IMAGE','TEMPORAL_UI_IMAGE','TEMPORAL_SERVER_IMAGE','TEMPORAL_ADMIN_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','RESTIC_IMAGE','DOCKER_CLI_IMAGE','MANAGEMENT_BASE_IMAGE','GO_BUILD_IMAGE','NODE_BUILD_IMAGE','NGINX_IMAGE','MAINTENANCE_IMAGE')) {
@@ -66,7 +73,7 @@ try {
             if ((Get-LocalInfrastructureImageId $candidateOntology) -ne $existing.images.ontology) { throw 'Prepared ontology image changed.' }
             Write-Host "Prepared candidate already available: $planPath"
             $existing | ConvertTo-Json -Depth 6
-            & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath -ScannerTimeoutSeconds $ScannerTimeoutSeconds
+            & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath -ReuseAssessment $ReuseAssessment -ScannerTimeoutSeconds $ScannerTimeoutSeconds
             return
         }
         $checkpointPath=Join-Path $generation 'preparation-inputs.json'
@@ -80,7 +87,10 @@ try {
             [IO.File]::Move("$checkpointPath.next",$checkpointPath,$true)
         }
         foreach ($name in $lock.Keys) {
-            if ($name -like '*_IMAGE') { docker pull $lock[$name] | Out-Host }
+            if ($name -like '*_IMAGE') {
+                if ($ReusePreparedPlan) { $null=Get-LocalInfrastructureImageId $lock[$name] }
+                else { docker pull $lock[$name] | Out-Host }
+            }
         }
         # Attestations must survive local export; never switch the engine's image store automatically.
         if ((docker info --format '{{json .DriverStatus}}' | Out-String) -notmatch 'io.containerd.snapshotter.v1') {
@@ -89,7 +99,7 @@ try {
         $runtimeLock=& (Join-Path $PSScriptRoot 'build-desktop-provider-images.ps1') -ImageLock $deps.ImageLock -Generation $generation -Revision $revision
         $pgBase=(Get-Content -LiteralPath (Join-Path $root 'postgres/extensions.lock') | Where-Object {$_ -match '^postgres_base='}) -replace '^postgres_base=',''
         if ($pgBase -notmatch '^postgres:18-bookworm@sha256:[a-f0-9]{64}$') { throw 'Reviewed PostgreSQL base required.' }
-        docker pull $pgBase | Out-Host
+        if ($ReusePreparedPlan) { $null=Get-LocalInfrastructureImageId $pgBase } else { docker pull $pgBase | Out-Host }
         # Unique candidate tags; refresh package indexes rather than reuse stale security layers.
         Invoke-DesktopCandidateBuild -CandidateName 'postgresBase' -CandidateTag $candidatePostgresBase -GenerationDirectory $generation -Build { docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'postgresBase.build.json') --build-arg "POSTGRES_BASE=$pgBase" --build-arg "GO_IMAGE=$($lock.GO_BUILD_IMAGE)" -t $candidatePostgresBase (Join-Path $root 'postgres/security') | Out-Host }
         Invoke-DesktopCandidateBuild -CandidateName 'application' -CandidateTag $candidateBase -GenerationDirectory $generation -Build { docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'application.build.json') --build-arg "POSTGRES_BASE=$candidatePostgresBase" -t $candidateBase (Join-Path $root 'postgres') | Out-Host }
@@ -115,7 +125,7 @@ try {
         [IO.File]::Move("$planPath.next",$planPath)
         Write-Host "Prepared plan: $planPath"
         $plan | ConvertTo-Json -Depth 6
-        & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath -ScannerTimeoutSeconds $ScannerTimeoutSeconds
+        & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath -ReuseAssessment $ReuseAssessment -ScannerTimeoutSeconds $ScannerTimeoutSeconds
         return
     }
     if (-not ($AcceptReviewedDependencies -and $AcceptLocalResidualRisk -and $AcceptManagementAuthority -and $AcceptDatabaseRestart -and $ConfirmIndependentRecoveryCustody)) { throw 'Explicit dependency, local security, management, database restart and recovery custody approvals required.' }
