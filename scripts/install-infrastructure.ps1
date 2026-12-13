@@ -2,7 +2,7 @@
 #Requires -RunAsAdministrator
 [CmdletBinding()]
 param(
-    [ValidateSet('Prepare','Install')][string]$Stage='Prepare',
+    [ValidateSet('Prepare','Assess','Install')][string]$Stage='Prepare',
     [string]$PreparedPlan,
     [string]$DatabaseBackupRoot,
     [string]$RecoveryKeyDirectory,
@@ -32,6 +32,11 @@ New-Item -ItemType Directory -Force -Path $generation | Out-Null
 $guard=[IO.File]::Open((Join-Path $generation 'lifecycle.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     $planPath=Join-Path $generation 'prepared.json'
+    if ($Stage -eq 'Assess') {
+        $assessmentPlan=if ($PreparedPlan) { $PreparedPlan } else { $planPath }
+        & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $assessmentPlan
+        return
+    }
     $candidateBase="nuxt-layers/postgres-extended:clean-$revision"
     $candidateApp="nuxt-layers/desktop-app-backrest:clean-$revision"
     $candidateTemporal="nuxt-layers/desktop-temporal-backrest:clean-$revision"
@@ -50,19 +55,25 @@ try {
             if ((Get-LocalInfrastructureImageId $candidateCoolify) -ne $existing.images.coolify -or (Get-LocalInfrastructureImageId $candidateManagement) -ne $existing.images.management) { throw 'Prepared management images changed.' }
             Write-Host "Prepared candidate already available: $planPath"
             $existing | ConvertTo-Json -Depth 6
+            & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath
             return
         }
         foreach ($name in $lock.Keys) {
             if ($name -like '*_IMAGE') { docker pull $lock[$name] | Out-Host }
         }
+        # Attestations must survive local export; never switch the engine's image store automatically.
+        if ((docker info --format '{{json .DriverStatus}}' | Out-String) -notmatch 'io.containerd.snapshotter.v1') {
+            throw 'An active containerd image store is required for local build attestations; reconcile existing installation visibility before changing engine settings.'
+        }
         # Unique candidate tags; do not retag an active installation.
-        docker build -t $candidateBase (Join-Path $root 'postgres') | Out-Host
-        docker build --build-arg "POSTGRES_BASE=$candidateBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateApp (Join-Path $root 'desktop/backup') | Out-Host
+        docker build --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'application.build.json') -t $candidateBase (Join-Path $root 'postgres') | Out-Host
+        docker build --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'applicationBackup.build.json') --build-arg "POSTGRES_BASE=$candidateBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateApp (Join-Path $root 'desktop/backup') | Out-Host
         $pgBase=(Get-Content -LiteralPath (Join-Path $root 'postgres/extensions.lock') | Where-Object {$_ -match '^postgres_base='}) -replace '^postgres_base=',''
         if ($pgBase -notmatch '^postgres:18-bookworm@sha256:[a-f0-9]{64}$') { throw 'Reviewed PostgreSQL base required.' }
-        docker build --build-arg "POSTGRES_BASE=$pgBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateTemporal (Join-Path $root 'desktop/backup') | Out-Host
-        docker build --build-arg "COOLIFY_BASE=$($lock.COOLIFY_IMAGE)" -t $candidateCoolify (Join-Path $root 'desktop/coolify') | Out-Host
-        docker build --build-arg "CLI_IMAGE=$($lock.DOCKER_CLI_IMAGE)" -t $candidateManagement (Join-Path $root 'desktop/management') | Out-Host
+        docker pull $pgBase | Out-Host
+        docker build --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'temporalBackup.build.json') --build-arg "POSTGRES_BASE=$pgBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateTemporal (Join-Path $root 'desktop/backup') | Out-Host
+        docker build --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'coolify.build.json') --build-arg "COOLIFY_BASE=$($lock.COOLIFY_IMAGE)" -t $candidateCoolify (Join-Path $root 'desktop/coolify') | Out-Host
+        docker build --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'management.build.json') --build-arg "CLI_IMAGE=$($lock.DOCKER_CLI_IMAGE)" -t $candidateManagement (Join-Path $root 'desktop/management') | Out-Host
         $plan=[ordered]@{
             schemaVersion=1;revision=$revision;preparedAt=[datetimeoffset]::UtcNow.ToString('o')
             imageLock=$deps.ImageLock;lockHash=(Get-FileHash -LiteralPath $deps.ImageLock -Algorithm SHA256).Hash
@@ -74,6 +85,7 @@ try {
         [IO.File]::Move("$planPath.next",$planPath)
         Write-Host "Prepared plan: $planPath"
         $plan | ConvertTo-Json -Depth 6
+        & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath
         return
     }
     if (-not ($AcceptReviewedDependencies -and $AcceptLocalResidualRisk -and $AcceptManagementAuthority -and $AcceptDatabaseRestart -and $ConfirmIndependentRecoveryCustody)) { throw 'Explicit dependency, local security, management, database restart and recovery custody approvals required.' }
@@ -83,6 +95,8 @@ try {
     if ($plan.revision -ne $revision -or $plan.lockHash -ne (Get-FileHash -LiteralPath $plan.imageLock -Algorithm SHA256).Hash -or
         (Get-LocalInfrastructureImageId $candidateBase) -ne $plan.images.application -or (Get-LocalInfrastructureImageId $candidateApp) -ne $plan.images.applicationBackup -or (Get-LocalInfrastructureImageId $candidateTemporal) -ne $plan.images.temporalBackup) { throw 'Exact reviewed candidate is not available.' }
     if ((Get-LocalInfrastructureImageId $candidateCoolify) -ne $plan.images.coolify -or (Get-LocalInfrastructureImageId $candidateManagement) -ne $plan.images.management) { throw 'Exact reviewed management images not available.' }
+    # Fail closed on findings or an unavailable scanner before any installation mutation.
+    & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath
     Assert-CleanDesktopInfrastructure
     $repo=Resolve-IndependentInfrastructureDirectory $DatabaseBackupRoot $base
     $keys=Resolve-IndependentInfrastructureDirectory $RecoveryKeyDirectory $base

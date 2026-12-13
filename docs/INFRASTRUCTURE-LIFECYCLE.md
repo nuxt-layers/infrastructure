@@ -4,7 +4,7 @@ The public commands are Desktop-specific. Native Linux deployment uses separatel
 
 | Command | Boundary |
 |---|---|
-| install-infrastructure.ps1 | Prepare immutable inputs and uniquely tagged images, then explicitly install into a clean installation boundary |
+| install-infrastructure.ps1 | Prepare immutable inputs and uniquely tagged images, assess the prepared candidate, then explicitly install into a clean installation boundary |
 | update-infrastructure.ps1 | Inventory, reconcile existing pinned configuration, or stage/rehearse/apply an application database upgrade |
 | get-infrastructure-status.ps1 | Read-only redacted inventory, expected-service observations, recovery configuration and qualified UTC state |
 | verify-infrastructure.ps1 | Explicitly authorised provider and operational acceptance scopes |
@@ -17,7 +17,13 @@ Run in elevated PowerShell from the reviewed, clean infrastructure checkout:
 
     .\scripts\install-infrastructure.ps1 -Stage Prepare
 
-Preparation may download dependencies, pull reviewed immutable manifests and build five candidate images. It does not stop, remove, recreate or retag running installation resources. The resulting JSON plan binds the repository revision, image-lock hash, candidate image IDs, Jena archive and pgBackRest version. Review actual package/build evidence, licences, image availability, vulnerability findings and compatibility before authorising installation. Retain the prepared plan, image lock and images outside the disposable installation. A local Docker image ID is not a registry publication digest.
+Preparation may download dependencies, pull reviewed immutable manifests and build five candidate images. New builds request SBOM and minimum provenance attestations and retain BuildKit metadata; the active Docker Desktop image store must support attestations. Do not switch image stores while an installation exists without a separately reviewed migration. It does not stop, remove, recreate or retag running installation resources. The resulting JSON plan binds the repository revision, image-lock hash, candidate image IDs, Jena archive and pgBackRest version. Review actual package/build evidence, licences, image availability, vulnerability findings and compatibility before authorising installation. Retain the prepared plan, image lock and images outside the disposable installation. A local Docker image ID is not a registry publication digest.
+
+Preparation retains the plan before assessing it. Scout writes timestamped local evidence, including fixable critical/high details, full SARIF findings, SPDX inventories and image identities. Findings or scanner errors block preparation and the installer. Reassess an existing plan without pulling or building:
+
+    .\scripts\install-infrastructure.ps1 -Stage Assess -PreparedPlan '<existing prepared.json>'
+
+A successful scan is not security acceptance. Review the remaining CVEs, source licences, provenance retention, and privileged execution. The prepared image scope currently excludes the ontology derivative built during installation; full runtime closure and an enforced retirement gate remain outstanding. Do not retire or install until these gaps and the security review have been resolved.
 
 For the disposable installation observed 13 December 2026, retain the independent UTC publisher/witness and Windows settings. Retain all source repositories, unrelated Docker resources, reviewed dependency cache, independent repositories and recovery keys. Existing archive volumes are not independent recovery custody. Confirm that all old test data may be destroyed; export anything that must survive first.
 
