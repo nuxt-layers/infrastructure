@@ -20,3 +20,17 @@ function Get-DesktopResticRetention([string]$ConfigDirectory,[ValidateSet('Files
     $days=if ($Scope -eq 'Files') {$p.fileDays} else {$p.objectDays}
     return @{days=$days;minimum=$p.minimumSnapshots}
 }
+
+# Manual expiry is restricted to the exact approved maintenance repository.
+function Get-ApprovedManualResticRetention([string]$ConfigDirectory,[ValidateSet('Files','Objects')][string]$Scope,[string]$Repository,[string]$Password,[string]$Source) {
+    $policy=Get-DesktopResticRetention $ConfigDirectory $Scope
+    if (-not $policy) { return $null }
+    $configPath=Join-Path (Split-Path -Parent $ConfigDirectory) 'operations/maintenance.json'
+    if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) { return $null }
+    $config=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json -AsHashtable
+    $profile=if ($Scope -eq 'Files') { $config.fileBackup } else { $config.objectBackup }
+    if (-not $profile) { return $null }
+    if ($Repository -ne (Resolve-Path -LiteralPath $profile.repositoryDirectory).Path -or $Password -ne (Resolve-Path -LiteralPath $profile.passwordFile).Path) { return $null }
+    if ($Scope -eq 'Files' -and $Source -ne (Resolve-Path -LiteralPath $profile.sourceDirectory).Path) { return $null }
+    return $policy
+}

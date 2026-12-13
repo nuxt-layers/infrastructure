@@ -28,7 +28,7 @@ switch ($Operation) {
     'Backup' {
         docker @common -v "${repo}:/backup" -v "${source}:/source:ro" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup backup --tag desktop-files-v1 /source
         . (Join-Path $PSScriptRoot 'desktop-backup-retention.ps1')
-        $retention=Get-DesktopResticRetention (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development') Files
+        $retention=Get-ApprovedManualResticRetention (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development') Files $repo $password $source
         if ($retention -and -not (Test-Path -LiteralPath (Join-Path $repo '.nuxt-layers-retention-hold'))) {
             docker @common -v "${repo}:/backup" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup forget --tag desktop-files-v1 --group-by paths --keep-within "$($retention.days)d" --keep-last $retention.minimum --keep-tag protected --prune
         }

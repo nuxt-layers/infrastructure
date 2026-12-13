@@ -37,6 +37,26 @@ Do not copy this command with placeholder paths unchanged. The command refuses p
 
 Complete Coolify onboarding and verified SSH registration using the existing documented procedure. File and object backup profiles require separately approved independent repositories and password files, a consistent file export and an agreed object downtime window. Configure and initialise them using the specialist procedures in DESKTOP-QUICKSTART.md and the backup guides, then reconcile the installed stack. Do not copy live credentials or data into this disposable installation.
 
+## Development backup retention
+
+The fresh-install default is defined in [desktop/backup-retention.json](../desktop/backup-retention.json). Preparation and retirement do not activate it. The installer copies it into protected installation state when creating the independent database backup repositories. Previously provisioned installations without that profile and production remain non-expiring unless separately reviewed.
+
+| Resource | Retention | Minimum |
+|---|---:|---:|
+| Application database | 14 days | Two successful full backups |
+| Temporal database | 14 days | Two successful full backups |
+| Object snapshots | 14 days | Two snapshots per path group |
+| File snapshots | 30 days | Two snapshots per path group |
+| Recovery keys | No automatic expiry | All required keys |
+
+Database expiry runs after a successful backup, using pgBackRest's native time-based expiry and dependent WAL/backup handling. Unconditional native `expire-auto` remains disabled deliberately: the wrapper first requires at least the configured minimum of successful full backups inside the retention window, with a conservative one-hour margin. If that evidence is missing, expiry is deferred. Actual retained history can exceed the target; this is not a size quota. File and object maintenance use restic's tagged snapshot policy, relative to the latest snapshot, retaining the minimum and the `protected` tag before pruning unreferenced repository data. Only explicitly configured dedicated repositories are eligible. Never use a shared or existing unrelated repository for a fresh profile.
+
+A repository-wide `.nuxt-layers-retention-hold` marker suspends expiry, not backups. Apply it before an operation requiring a hold, after confirming no expiry is running. Database restore and expiry mutually exclude each other through a repository guard. An interrupted restore keeps its guard; reconcile the isolated restore and repository before removing the empty guard. Independent/external restores must use offline or separately retained repositories with no concurrent mutations. Restic restores use provider locks, which require writable repository lock storage but do not alter snapshot contents. Never remove provider locks or recovery holds automatically. Keep separately retained copies and keys outside the managed expiry boundary for longer-term protection.
+
+Retention failures are reported as degraded maintenance, not successful expiry. No arbitrary filesystem deletion, drive cleanup, key expiry or business-data retention is implemented. Files and object schedules still require separate repository/password/source or downtime configuration. For this development installation, use dedicated empty directories on D:; same-drive backup is not protection against drive loss.
+
+Change retention through a reviewed policy revision and controlled reconciliation before applying it to an existing installation. Validate native expiry plans, minimum recovery points, holds, failure paths and independent restoration using disposable repositories before treating automatic expiry as operationally accepted. Production retention remains a separate decision.
+
 ## Observe, protect and accept
 
     .\scripts\get-infrastructure-status.ps1

@@ -60,3 +60,7 @@ The existing Desktop `smtp` resource is synthetic Mailpit only (ML-01). Zoho CPa
 ## Existing installation upgrade
 
 Use [the staged Desktop update procedure](docs/DESKTOP-UPGRADE.md) and `scripts/update-infrastructure.ps1`. Inventory is read-only. Preparation builds isolated candidate images; rehearsal requires a quiescent source and independent backup custody; Apply requires owner-reviewed restore evidence and explicit restart approval. The first implemented stage updates application PostgreSQL only. A pending upgrade blocks ordinary startup and database backup provisioning until operator reconciliation. Production topology and other provider transitions remain separate acceptance work.
+
+### Development backup retention
+
+New independently protected Desktop installations receive the versioned [backup retention policy](desktop/backup-retention.json): application and Temporal database backup chains target 14 days with a minimum of two full backups, objects 14 days and files 30 days with a minimum of two snapshots per path group. Recovery keys never expire automatically. Expiry follows successful backups, uses provider-native retention, honours repository holds and protects database restore readers. Existing and production repositories are not automatically opted in. File and object retention applies only to explicitly configured dedicated repositories. See [infrastructure lifecycle](docs/INFRASTRUCTURE-LIFECYCLE.md#development-backup-retention) for policy, guard reconciliation and acceptance boundaries.

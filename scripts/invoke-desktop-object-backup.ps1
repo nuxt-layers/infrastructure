@@ -75,7 +75,7 @@ try {
             }
         } finally { Remove-Item -LiteralPath $stage -Recurse -Force }
         . (Join-Path $PSScriptRoot 'desktop-backup-retention.ps1')
-        $retention=Get-DesktopResticRetention $dir Objects
+        $retention=Get-ApprovedManualResticRetention $dir Objects $repo $password
         if ($retention -and -not (Test-Path -LiteralPath (Join-Path $repo '.nuxt-layers-retention-hold'))) {
             Restic $rwRepo @('forget','--tag',$tag,'--group-by','paths','--keep-within',"$($retention.days)d",'--keep-last',"$($retention.minimum)",'--keep-tag','protected','--prune')
         }
