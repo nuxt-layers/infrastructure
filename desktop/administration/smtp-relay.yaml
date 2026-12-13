@@ -1,0 +1,10 @@
+tcp:
+  routers:
+    smtp:
+      entryPoints: [smtp]
+      rule: "HostSNI(`*`)"
+      service: smtp
+  services:
+    smtp:
+      loadBalancer:
+        servers: [{address: "mailpit-backend:1025"}]

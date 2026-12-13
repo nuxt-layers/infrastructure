@@ -8,7 +8,7 @@ $project = 'nuxt-layers-development'
 $expected = @{ 'postgres-app'=@('5432/tcp'); 'postgres-temporal'=@(); temporal=@('7233/tcp'); seaweedfs=@('8333/tcp'); mailpit=@('1025/tcp','8025/tcp') }
 if (Test-Path (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security/enabled')) { $expected.jwks = @() }
 $objectPrivate=Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/object-security.env')
-if ($objectPrivate) { $expected.seaweedfs=@(); $expected['seaweed-s3']=@('8333/tcp') }
+if ($objectPrivate) { $expected.seaweedfs=@(); $expected['seaweed-s3']=@('8333/tcp'); $expected.mailpit=@(); $expected['mailpit-smtp']=@('1025/tcp') }
 $seen = @{}
 $desktopProjects=@($project,'nuxt-layers-management','nuxt-layers-support','nuxt-layers-maintenance')
 $foreignExposures=0
@@ -34,6 +34,10 @@ foreach ($id in @(docker ps -aq)) {
         $nets=(docker inspect --format '{{json .NetworkSettings.Networks}}' $id | ConvertFrom-Json -AsHashtable)
         if ($nets.Count -ne 1 -or -not $nets.Contains('nuxt-layers-development_object-private')) { throw 'Raw object API network bypass.' }
     }
+    if ($objectPrivate -and $name -eq 'mailpit') {
+        $nets=(docker inspect --format '{{json .NetworkSettings.Networks}}' $id | ConvertFrom-Json -AsHashtable)
+        if ($nets.Count -ne 1 -or -not $nets.Contains('nuxt-layers-development_mail-private')) { throw 'Mail inspection network bypass.' }
+    }
     $seen[$name] = $c
     $actual = @($c.ports.Keys | Where-Object { $c.ports[$_] })
     if ($actual.Count -ne $expected[$name].Count -or ($actual.Count -and (Compare-Object @($actual | Sort-Object) @($expected[$name] | Sort-Object)))) { throw "Unexpected project ports: $name" }
@@ -53,12 +57,14 @@ if ($PolicyOnly) { return }
 foreach ($name in $expected.Keys) {
     if (-not $seen.ContainsKey($name) -or -not $seen[$name].running) { throw "Service not running: $name" }
 }
-foreach ($port in @(5432,7233,8333,1025,8025)) {
+$endpointPorts=@(5432,7233,8333,1025)
+if (-not $objectPrivate) { $endpointPorts+=8025 }
+foreach ($port in $endpointPorts) {
     $client = [Net.Sockets.TcpClient]::new()
     try {
         $task = $client.ConnectAsync('127.0.0.1',$port)
         if (-not $task.Wait(3000) -or -not $client.Connected) { throw "Loopback endpoint unavailable: $port" }
     } finally { $client.Dispose() }
 }
-Write-Host 'PASS: all five expected loopback endpoints accept TCP connections.'
+Write-Host 'PASS: all expected loopback endpoints accept TCP connections.'
 Write-Host 'UNKNOWN: service protocol readiness, external isolation, UDP, tunnels, recovery and consumer acceptance.'

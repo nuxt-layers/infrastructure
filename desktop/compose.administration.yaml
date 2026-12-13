@@ -12,7 +12,7 @@ services:
       - --global.sendanonymoususage=false
     volumes:
       - "${DESKTOP_SUPPORT_DIR}/administration/gate:/operator-gate:ro"
-    networks: [ingress, administration, object-private]
+    networks: [ingress, administration, object-private, mail-private]
   pgadmin:
     image: ${PGADMIN_IMAGE:?Assessed pgAdmin image required}
     pull_policy: never
@@ -58,7 +58,7 @@ services:
     image: ${SEAWEFS_IMAGE:?Assessed SeaweedFS image required}
     pull_policy: never
     restart: unless-stopped
-    command: ["admin", "-ip=0.0.0.0", "-port=12535", "-port.legacy=0", "-master=seaweedfs:9333", "-dataDir=/data"]
+    command: ["admin", "-ip=0.0.0.0", "-port=12535", "-port.legacy=0", "-master=seaweedfs-backend:9333", "-dataDir=/data"]
     volumes:
       - seaweed_admin_data:/data
       - "${DESKTOP_SUPPORT_DIR}/administration/seaweed-admin.toml:/etc/seaweedfs/admin.toml:ro"
@@ -112,6 +112,9 @@ networks:
   object-private:
     external: true
     name: nuxt-layers-development_object-private
+  mail-private:
+    external: true
+    name: nuxt-layers-development_mail-private
   control:
     external: true
     name: nuxt-layers-management_control

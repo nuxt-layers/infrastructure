@@ -6,7 +6,7 @@ $profile=Join-Path $dir 'administration/profile.json'
 if (-not (Test-Path -LiteralPath $profile)) { throw 'Development administration profile not provisioned.' }
 # curl validates the private ingress CA and uses the exact route without changing machine trust or DNS.
 $ca=Join-Path $dir 'authority/ca.crt'
-foreach ($entry in @(@{host='pgadmin';path='/'},@{host='valkey-admin';path='/'},@{host='traefik';path='/dashboard/'},@{host='traefik';path='/api/overview'},@{host='seaweed-admin';path='/'},@{host='seaweed-filer';path='/'},@{host='seaweed-master';path='/'},@{host='seaweed-volume';path='/ui/index.html'})) {
+foreach ($entry in @(@{host='pgadmin';path='/'},@{host='valkey-admin';path='/'},@{host='traefik';path='/dashboard/'},@{host='traefik';path='/api/overview'},@{host='seaweed-admin';path='/'},@{host='seaweed-filer';path='/'},@{host='seaweed-master';path='/'},@{host='seaweed-volume';path='/ui/index.html'},@{host='mailpit';path='/'})) {
     $url="https://$($entry.host).development.test$($entry.path)"
     $resolve="$($entry.host).development.test:443:127.0.0.1"
     $common=@('--silent','--show-error','--noproxy','*','--cacert',$ca,'--resolve',$resolve,'--max-time','15','--output','NUL','--write-out','%{http_code}')
