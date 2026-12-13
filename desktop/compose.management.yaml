@@ -3,7 +3,7 @@ services:
     build:
       context: ./coolify
       args:
-        COOLIFY_BASE: ${COOLIFY_IMAGE:?Reviewed Coolify v4.7.9 digest required}
+        COOLIFY_BASE: ${COOLIFY_IMAGE:?Reviewed Coolify digest required}
     image: nuxt-layers/desktop-coolify:local
     pull_policy: build
     container_name: coolify
@@ -74,15 +74,15 @@ services:
       retries: 20
     logging: *bounded
   redis:
-    image: ${COOLIFY_REDIS_IMAGE:?Reviewed Redis 7 digest required}
+    image: ${COOLIFY_REDIS_IMAGE:?Reviewed Redis-compatible control-plane cache digest required}
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${COOLIFY_REDIS_PASSWORD:?Required}
-    command: ["sh", "-ec", "exec redis-server --save 20 1 --requirepass \"$$REDIS_PASSWORD\""]
+    command: ["sh", "-ec", "if command -v valkey-server >/dev/null 2>&1; then server=valkey-server; else server=redis-server; fi; exec $server --save 20 1 --requirepass \"$$REDIS_PASSWORD\""]
     volumes: [control_cache:/data]
     networks: [control]
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep -qx PONG"]
+      test: ["CMD-SHELL", "if command -v valkey-cli >/dev/null 2>&1; then cli=valkey-cli; else cli=redis-cli; fi; REDISCLI_AUTH=$REDIS_PASSWORD VALKEYCLI_AUTH=$REDIS_PASSWORD $cli ping | grep -qx PONG"]
       interval: 5s
       timeout: 3s
       retries: 20

@@ -1,5 +1,5 @@
 <?php
-// Coolify v4.7.9 upstream Server::sharesDevHostDocker() already selects the
+// Coolify v4.7.9/v4.7.10 upstream Server::sharesDevHostDocker() already selects the
 // named-volume path translator (bootstrap/helpers/shared.php). Opt in only
 // for this explicitly configured local management host; keep APP_ENV=production.
 $path = '/var/www/html/app/Models/Server.php';

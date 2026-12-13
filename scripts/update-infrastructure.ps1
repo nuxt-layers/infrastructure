@@ -49,7 +49,7 @@ if ($Stage -eq 'Inventory') {
         if ($c.state -ne 'running') { continue }
         $probe=$null
         if ($c.service -in @('postgres','postgres-app','postgres-temporal')) { $probe=@('postgres','--version') }
-        elseif ($c.service -eq 'redis') { $probe=@('redis-server','--version') }
+        elseif ($c.service -eq 'redis') { $probe=if ($c.image -match '(^|/)valkey/') { @('valkey-server','--version') } else { @('redis-server','--version') } }
         elseif ($c.service -eq 'temporal') { $probe=@('temporal-server','--version') }
         elseif ($c.service -eq 'proxy') { $probe=@('traefik','version') }
         elseif ($c.service -eq 'dns') { $probe=@('coredns','-version') }
@@ -160,8 +160,9 @@ function ReconcileSearch([string]$Container) {
         ApplySql $Container 'postgres/migrations/005-upgrade-bm25-1.6.1.sql'
     }
     ApplySql $Container 'postgres/migrations/003-enable-search-extensions.sql'
+    ApplySql $Container 'postgres/migrations/006-upgrade-pgmq-1.13.2.sql'
     ApplySql $Container 'postgres/verify-search.sql'
-    if ((Query $Container nuxt_layers "SELECT count(*) FROM pg_extension WHERE extname IN ('age','pgmq')") -ne '2' -or (Query $Container postgres "SELECT count(*) FROM pg_extension WHERE extname='pg_cron'") -ne '1') { throw 'Retained extension presence check failed.' }
+    if ((Query $Container nuxt_layers "SELECT count(*) FROM pg_extension WHERE extname='age' OR (extname='pgmq' AND extversion='1.13.2')") -ne '2' -or (Query $Container postgres "SELECT count(*) FROM pg_extension WHERE extname='pg_cron'") -ne '1') { throw 'Retained extension presence check failed.' }
 }
 try {
     if (Test-Path -LiteralPath $pending) { throw 'Earlier update requires explicit recovery/reconciliation. Do not recreate or retag databases.' }

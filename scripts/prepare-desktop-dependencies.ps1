@@ -1,12 +1,15 @@
 #Requires -Version 7
 [CmdletBinding()]
-param([string]$Destination = (Join-Path $env:LOCALAPPDATA 'NuxtLayers\dependencies'))
+param([string]$Destination)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $source = Join-Path $root 'desktop/images.sources.json'
 $reviewed = Get-Content -LiteralPath $source -Raw | ConvertFrom-Json -AsHashtable
+# New source selections obtain a new immutable lock; never overwrite an older one.
+$sourceHash=(Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+if (-not $Destination) { $Destination=Join-Path $env:LOCALAPPDATA "NuxtLayers/dependencies/baseline-$sourceHash" }
 $null = New-Item -ItemType Directory -Force -Path $Destination
 $Destination = (Resolve-Path -LiteralPath $Destination).Path
 if ((Get-Item -LiteralPath $Destination).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Dependency destination must not be a reparse point.' }
@@ -31,5 +34,5 @@ try {
         if ($name -eq 'JENA_SHA512') { if ($resolved[$name] -ne $reviewed[$name]) { throw 'Existing Jena lock differs.' }; continue }
         if ($resolved[$name] -notmatch '@sha256:[a-f0-9]{64}$' -or ($resolved[$name] -split '@')[0] -cne $reviewed[$name]) { throw "Existing image lock differs: $name" }
     }
-    [pscustomobject]@{ImageLock=$lock;JenaArchive=$archive;PgBackRestVersion='2.59.3-1.pgdg12+1'}
+    [pscustomobject]@{ImageLock=$lock;JenaArchive=$archive;PgBackRestVersion='2.60.1-1.pgdg12+1'}
 } finally { $guard.Dispose() }

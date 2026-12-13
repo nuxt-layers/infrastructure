@@ -5,9 +5,9 @@ FROM ${POSTGRES_BASE} AS extensions
 ARG AGE_REF=PG18/v1.8.0-rc0
 ARG AGE_SHA=e43dc1a12b78fba4acef9835b2b10379b8d243b4
 ARG TEXTSEARCH_REF=v1.6.1
-ARG PGMQ_REF=v1.13.0
+ARG PGMQ_REF=v1.13.2
 ARG TEXTSEARCH_SHA=857aa8e74cee744a7893a19d67281517011c64f8
-ARG PGMQ_SHA=32c075bb6dbed66a303d1a792393c93e36c09a97
+ARG PGMQ_SHA=51468f6ba2afeb4a4a9a67e9a532f37b590a0929
 ARG VECTOR_SHA=f37c13f68b57d2c3472b2214fbcff699d6d34876
 # Match PGXS headers to the actual pinned base server package; fail if apt no longer provides them.
 RUN server_version="$(dpkg-query -W -f='${Version}' postgresql-18)" \
@@ -41,7 +41,8 @@ RUN git init /src/pgvector \
 
 RUN "$PG_CONFIG" --configure | grep -q -- '--with-icu' \
     && cp /src/pg_textsearch/LICENSE /build-evidence/pg_textsearch.LICENSE \
-    && cp /src/pgvector/LICENSE /build-evidence/pgvector.LICENSE
+    && cp /src/pgvector/LICENSE /build-evidence/pgvector.LICENSE \
+    && cp /src/pgmq/LICENSE /build-evidence/pgmq.LICENSE
 
 FROM ${POSTGRES_BASE}
 COPY --from=extensions /build-evidence/ /usr/share/nuxt-layers/build-evidence/
