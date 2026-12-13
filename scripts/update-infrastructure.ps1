@@ -32,8 +32,17 @@ function LiveContainer {
 }
 if ($Stage -eq 'Inventory') {
     $projects=@('nuxt-layers-development','nuxt-layers-management','nuxt-layers-maintenance','nuxt-layers-support')
-    $containers=@(foreach ($id in @(docker ps -aq)) {
-        $c=(docker inspect --format '{"id":{{json .Id}},"name":{{json .Name}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"image":{{json .Config.Image}},"imageId":{{json .Image}},"state":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}},"ports":{{json .HostConfig.PortBindings}},"restart":{{json .HostConfig.RestartPolicy.Name}}}' $id | Out-String) | ConvertFrom-Json
+    # Select only installation-owned containers before inspecting metadata.
+    $ids=@(
+        foreach ($name in $projects) {
+            docker ps -aq --filter "label=com.docker.compose.project=$name"
+        }
+        docker ps -aq --filter 'name=^/nuxt-layers-utc-witness$'
+    ) | Sort-Object -Unique
+    $containers=@(foreach ($id in $ids) {
+        # Docker omits Health for containers without a configured health check.
+        # index/with safely handles absent optional keys without exposing Config.Env.
+        $c=(docker inspect --format '{"id":{{json .Id}},"name":{{json .Name}},"project":{{with index .Config "Labels"}}{{json (index . "com.docker.compose.project")}}{{else}}null{{end}},"service":{{with index .Config "Labels"}}{{json (index . "com.docker.compose.service")}}{{else}}null{{end}},"image":{{json .Config.Image}},"imageId":{{json .Image}},"state":{{json .State.Status}},"health":{{with index .State "Health"}}{{json (index . "Status")}}{{else}}null{{end}},"ports":{{json (index .HostConfig "PortBindings")}},"restart":{{json .HostConfig.RestartPolicy.Name}}}' $id | Out-String) | ConvertFrom-Json
         if ($c.project -in $projects -or $c.name -eq '/nuxt-layers-utc-witness') { $c }
     })
     foreach ($c in $containers) {
