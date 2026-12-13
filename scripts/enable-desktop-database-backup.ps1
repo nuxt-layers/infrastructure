@@ -2,7 +2,7 @@
 #Requires -RunAsAdministrator
 [CmdletBinding()]
 param([Parameter(Mandatory)][ValidatePattern('^[0-9][0-9a-zA-Z.+:~-]*$')][string]$PgBackRestVersion,
-      [string]$BackupRoot,[switch]$AcceptDatabaseRestart)
+      [string]$BackupRoot,[string]$RecoveryKeyDirectory,[System.Collections.IDictionary]$PreparedDatabaseImages,[switch]$AcceptDatabaseRestart)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if (-not $AcceptDatabaseRestart) { throw 'Explicit database restart approval required; preserve an independent recovery copy first.' }
@@ -22,7 +22,15 @@ try {
     foreach ($name in @('app_data','temporal_data')) {
         if ("nuxt-layers-development_$name" -notin $volumes) { throw 'Existing database volumes required.' }
     }
+    if ($RecoveryKeyDirectory) {
+        if (-not $BackupRoot) { throw 'Recovery key custody requires independent repository configuration.' }
+        . (Join-Path $PSScriptRoot 'infrastructure-lifecycle.ps1')
+        $keys=Resolve-IndependentInfrastructureDirectory $RecoveryKeyDirectory (Get-DesktopInfrastructureRoot)
+        $repo=Resolve-IndependentInfrastructureDirectory $BackupRoot (Get-DesktopInfrastructureRoot)
+        if ((Test-InfrastructurePathWithin $keys $repo) -or (Test-InfrastructurePathWithin $repo $keys)) { throw 'Separate key and repository custody required.' }
+    }
     if (-not (Test-Path $backup)) {
+        if ($RecoveryKeyDirectory -and @(Get-ChildItem -LiteralPath $keys -Force).Count) { throw 'New recovery key directory must be empty.' }
         if ('nuxt-layers-development_app_backup' -in $volumes -or 'nuxt-layers-development_temporal_backup' -in $volumes) { throw 'Backup volumes exist without credentials. Recover first.' }
         $null = New-Item -ItemType Directory -Path $backup
         if ($BackupRoot) {
@@ -47,6 +55,18 @@ try {
     foreach ($name in @('app-password','temporal-password','package-version')) {
         if (-not (Test-Path -LiteralPath (Join-Path $backup $name) -PathType Leaf)) { throw 'Partial backup configuration; reconcile explicitly.' }
     }
+    if ($RecoveryKeyDirectory) {
+        $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        icacls $keys /inheritance:r /grant:r "*$($sid):(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' | Out-Null
+        foreach ($name in @('app-password','temporal-password')) {
+            $source=Join-Path $backup $name
+            $target=Join-Path $keys $name
+            if (-not (Test-Path -LiteralPath $target)) { [IO.File]::Copy($source,$target,$false) }
+            if (-not (Test-Path -LiteralPath $target -PathType Leaf) -or ((Get-Item -LiteralPath $target -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash) { throw 'Recovery key custody differs; never overwrite.' }
+        }
+        Set-Content -LiteralPath (Join-Path $backup 'recovery-key-directory') -Value $keys -NoNewline
+    }
     if ((Get-Content -LiteralPath (Join-Path $backup 'package-version') -Raw) -ne $PgBackRestVersion) { throw 'Explicit package upgrade required.' }
     $repositories = Get-DesktopBackupRepositories $dir
     if ($BackupRoot) {
@@ -59,6 +79,11 @@ try {
         'nuxt-layers/desktop-temporal-backrest:local'='postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35'
     }
     foreach ($tag in $images.Keys) {
+        if ($PreparedDatabaseImages) {
+            $key=if($tag -eq 'nuxt-layers/desktop-app-backrest:local'){'applicationBackup'}else{'temporalBackup'}
+            if ($PreparedDatabaseImages[$key] -notmatch '^sha256:[a-f0-9]{64}$' -or (docker image inspect --format '{{.Id}}' $tag).Trim() -ne $PreparedDatabaseImages[$key]) { throw 'Prepared backup derivative identity differs.' }
+            continue
+        }
         if (-not (Test-Path (Join-Path $backup 'initial-backup-completed')) -or -not @(docker image ls --filter "reference=$tag" --format '{{.ID}}').Count) {
             docker build --build-arg "POSTGRES_BASE=$($images[$tag])" --build-arg "PGBACKREST_VERSION=$PgBackRestVersion" -t $tag (Join-Path $root 'desktop/backup')
         }
