@@ -66,6 +66,8 @@ try {
     if (Test-Path (Join-Path $dir 'temporal-security/enabled')) {
         $overlay += @('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml'))
     }
+    . (Join-Path $PSScriptRoot 'desktop-temporal-profile.ps1')
+    $overlay+=@(Get-DesktopCurrentTemporalOverlay $dir $root)
     # The intent marker prevents ordinary startup reverting either database to a non-archiving image.
     Set-Content -LiteralPath (Join-Path $backup 'enabled') -Value 'desktop-v1' -NoNewline
     docker @overlay up -d --wait --wait-timeout 180 postgres-app postgres-temporal

@@ -228,6 +228,8 @@ try {
         if (-not @($info | Where-Object { $_.name -eq 'desktop' -and $_.status.code -eq 0 } | ForEach-Object { $_.backup } | Where-Object label -eq $state.backupSet).Count) { throw 'Rehearsed backup set no longer available.' }
         $compose=@('compose','--project-name',$project,'--env-file',(Join-Path $dir 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml')) + @(Get-DesktopBackupOverlay $dir $root)
         if (Test-Path (Join-Path $dir 'temporal-security/enabled')) { $compose+=@('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml')) }
+        . (Join-Path $PSScriptRoot 'desktop-temporal-profile.ps1')
+        $compose+=@(Get-DesktopCurrentTemporalOverlay $dir $root)
         $rendered=(docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
         $svc=$rendered.services['postgres-app']
         $runtime=Get-Content -Raw -LiteralPath (Join-Path $root 'hosting/application-runtime.json') | ConvertFrom-Json -AsHashtable

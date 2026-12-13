@@ -1,0 +1,19 @@
+# Fresh-install server profile; apply after the authenticated Desktop overlay.
+# 1.32+ uses the embedded Sprig configuration, not dockerize or auto-setup.
+services:
+  temporal:
+    image: ${TEMPORAL_SERVER_IMAGE:?Reviewed Temporal server digest required}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        until test -f /run/local-state/temporal-ready; do sleep 2; done
+        export BIND_ON_IP=0.0.0.0
+        export TEMPORAL_BROADCAST_ADDRESS=$$(getent hosts "$$(hostname)" | awk 'NR==1 {print $$1}')
+        test -n "$$TEMPORAL_BROADCAST_ADDRESS"
+        test "$$TEMPORAL_TLS_REQUIRE_CLIENT_AUTH" = true
+        test "$$TEMPORAL_AUTH_AUTHORIZER" = default
+        test "$$TEMPORAL_AUTH_CLAIM_MAPPER" = default
+        exec temporal-server start --service frontend --service internal-frontend --service history --service matching --service worker
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 256
