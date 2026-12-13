@@ -1,0 +1,38 @@
+# Preserve the reviewed Docker CLI and rebuild its two affected plugins from pinned upstream releases.
+ARG PROVIDER_BASE=scratch
+ARG GO_IMAGE=scratch
+FROM ${GO_IMAGE} AS build
+ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOFLAGS=-mod=mod
+WORKDIR /src
+RUN set -eu; \
+    git init buildx; \
+    git -C buildx fetch --depth 1 https://github.com/docker/buildx.git 334b63fe2bb0f0e89a8fd067704a0d113f57ec25; \
+    git -C buildx checkout --detach FETCH_HEAD; \
+    test "$(git -C buildx rev-parse HEAD)" = 334b63fe2bb0f0e89a8fd067704a0d113f57ec25; \
+    mkdir -p /out/evidence/buildx; \
+    cd buildx; \
+    go get github.com/moby/go-archive@v0.3.3; \
+    go mod download && go mod verify; \
+    go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w -X github.com/docker/buildx/version.Version=v0.39.1 -X github.com/docker/buildx/version.Revision=334b63fe2bb0f0e89a8fd067704a0d113f57ec25-security -X github.com/docker/buildx/version.Package=github.com/docker/buildx' -o /out/docker-buildx ./cmd/buildx; \
+    go version -m /out/docker-buildx > /out/evidence/buildx/modules.txt; \
+    grep -E 'dep[[:space:]]+github.com/moby/go-archive[[:space:]]+v0[.]3[.]3[[:space:]]' /out/evidence/buildx/modules.txt; \
+    cp go.mod go.sum LICENSE /out/evidence/buildx/
+RUN set -eu; \
+    git init compose; \
+    git -C compose fetch --depth 1 https://github.com/docker/compose.git 60046ef6022f64924562cb01806aaee0353ea5a1; \
+    git -C compose checkout --detach FETCH_HEAD; \
+    test "$(git -C compose rev-parse HEAD)" = 60046ef6022f64924562cb01806aaee0353ea5a1; \
+    mkdir -p /out/evidence/compose; \
+    cd compose; \
+    go get golang.org/x/net@v0.62.0; \
+    go mod download && go mod verify; \
+    go build -mod=readonly -trimpath -buildvcs=true -tags=e2e -ldflags='-w -X github.com/docker/compose/v5/internal.Version=v5.8.1' -o /out/docker-compose ./cmd; \
+    go version -m /out/docker-compose > /out/evidence/compose/modules.txt; \
+    grep -E 'dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]62[.]0[[:space:]]' /out/evidence/compose/modules.txt; \
+    cp go.mod go.sum LICENSE /out/evidence/compose/
+FROM ${PROVIDER_BASE}
+ARG RUNTIME_USER=0
+USER 0
+COPY --from=build /out/docker-buildx /out/docker-compose /usr/local/libexec/docker/cli-plugins/
+COPY --from=build /out/evidence/ /usr/share/nuxt-layers/build-evidence/docker-plugins/
+USER ${RUNTIME_USER}

@@ -1,5 +1,5 @@
 # PowerShell is the only required maintenance runtime, not the full SDK.
-ARG PROVIDER_BASE
+ARG PROVIDER_BASE=scratch
 FROM ${PROVIDER_BASE}
 ARG TARGETARCH
 RUN set -eu; \

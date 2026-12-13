@@ -25,7 +25,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $source 'Dockerfile'),(Join-Path $source 'Reason.java') -Destination $context
     $arguments=@('build','--build-arg',"JAVA_IMAGE=$($lock.JAVA_IMAGE)",'--build-arg',"JENA_SHA512=$($lock.JENA_SHA512.ToLowerInvariant())",'-t',$ImageTag)
     if ($MetadataFile) {
-        $arguments+=@('--no-cache','--sbom=true','--provenance=mode=min','--metadata-file',$MetadataFile)
+        $arguments+=@('--progress=plain','--no-cache','--sbom=true','--provenance=mode=min','--metadata-file',$MetadataFile)
     }
     docker @arguments $context | Out-Host
 } finally { Remove-Item -LiteralPath $context -Recurse -Force }

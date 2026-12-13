@@ -1,4 +1,4 @@
-ARG JAVA_IMAGE
+ARG JAVA_IMAGE=scratch
 FROM ${JAVA_IMAGE} AS unpack
 ARG JENA_SHA512
 COPY jena.tar.gz /tmp/jena.tar.gz

@@ -24,10 +24,10 @@ foreach ($role in (Get-DesktopPatchedProviders).Keys) {
     if (-not $user) { $user='0' }
     if ($user -notmatch '^[a-zA-Z0-9_.-]+(:[a-zA-Z0-9_.-]+)?$') { throw 'Unsupported upstream runtime identity.' }
     $tag="nuxt-layers/desktop-provider-$($role.ToLowerInvariant().Replace('_','-')):clean-$Revision"
-    $arguments=@('build','--no-cache','--sbom=true','--provenance=mode=min','--metadata-file',(Join-Path $Generation "provider-$role.build.json"),
+    $arguments=@('build','--progress=plain','--no-cache','--sbom=true','--provenance=mode=min','--metadata-file',(Join-Path $Generation "provider-$role.build.json"),
         '--build-arg',"PROVIDER_BASE=$base",'--label',"org.nuxt-layers.desktop.provider=$role",'--label',"org.nuxt-layers.desktop.source=$base",'-f',(Join-Path $context "Dockerfile.$kind"),'-t',$tag)
-    if ($kind -in @('alpine','debian','amazon','gosu')) { $arguments+=@('--build-arg',"RUNTIME_USER=$user") }
-    if ($kind -in @('gosu','coredns')) { $arguments+=@('--build-arg',"GO_IMAGE=$($source.GO_BUILD_IMAGE)") }
+    if ($kind -in @('alpine','debian','amazon','gosu','docker-cli')) { $arguments+=@('--build-arg',"RUNTIME_USER=$user") }
+    if ($kind -in @('gosu','coredns','docker-cli')) { $arguments+=@('--build-arg',"GO_IMAGE=$($source.GO_BUILD_IMAGE)") }
     docker @arguments $context | Out-Host
     $runtime[$role]=Get-LocalInfrastructureImageId $tag
     Assert-DesktopRuntimeImage $runtime[$role] $role

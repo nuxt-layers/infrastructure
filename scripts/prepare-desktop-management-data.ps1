@@ -7,7 +7,8 @@ if (-not $AcceptManagementAuthority) { throw 'Explicit management authority requ
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $lock=Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
 $image=$lock.DOCKER_CLI_IMAGE
-if ($image -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed CLI image required.' }
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
+Assert-DesktopRuntimeImage $image 'DOCKER_CLI_IMAGE'
 $project='nuxt-layers-management'
 $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 $management=Join-Path $base 'management'
