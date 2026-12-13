@@ -17,7 +17,8 @@ Zero additional local spend. Exact versions, licensing for selected builds, tran
 | Ontology | Apache Jena bounded RDF/OWL profile and SHACL, isolated Java runtime; no unrestricted SPARQL or second authority | Approved |
 | File backup | restic encrypted independent target | Approved |
 | DB backup | pgBackRest separate app and Temporal recovery | Approved |
-| Test mail / OIDC | Mailpit; Keycloak or lightweight fixture | Evaluate |
+| Email transport | Mailpit synthetic; Zoho CPaaS transactional reference for approved live acceptance/production | Approved selection; live activation deferred; [provider contract](EMAIL-PROVIDERS.md) |
+| OIDC | Keycloak or lightweight fixture | Evaluate |
 | API / faults | MockServer or WireMock; Toxiproxy | Evaluate |
 | Payments | Stripe Sandbox, stripe SDK, hosted Checkout, Stripe CLI, offline simulator | Approved reference connector; no live credentials or money |
 | Processing | ClamAV, libvips, FFmpeg, Tesseract, LibreOffice headless, Playwright Chromium, fonts | Conditional, exact builds and licence review |
@@ -38,7 +39,7 @@ Apply governing ADR-0020 upon adoption. Prefer Node crypto, Web Crypto and OpenS
 | Network and hosting | Linux/Coolify/Traefik, synthetic DNS and CA/ACME | Public DNS, certificates, firewall, region |
 | Database and execution | Same scoped roles, extension versions and controlled migrations; isolated fixtures | Real provider sizing, backup and compatibility |
 | Object storage | SeaweedFS with same Storage adapter and policy suite | Hetzner S3 actual behaviour/regions |
-| External providers | Captured SMTP, simulated APIs and Stripe Sandbox | Approved real routes, provider assurance and live credential segregation |
+| External providers | Captured SMTP, simulated APIs and Stripe Sandbox; explicitly approved isolated Zoho CPaaS live acceptance | Zoho CPaaS transactional SMTP, approved real routes, provider assurance and live credential segregation |
 | Recovery | Independent local backup target and restore drills | Independently protected remote backup and RPO/RTO |
 | Cryptography | Same mandatory policy, synthetic keys, negative tests, actual negotiated protocols | External protocol/provider compatibility and custody assurance |
 | Capacity | Existing workstation budget; measure CPU/RAM/disk | VPS sizing and costs after MVP |

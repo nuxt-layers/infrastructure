@@ -138,6 +138,14 @@
       "criterion": "Actual immutable image, ICU, all required search extensions, full Node ICU, safe scope/ranking and workload isolation; upgrade and backup/restore evidence for selected modes",
       "procedure": "docs/POSTGRES-SEARCH.md; operator reconciliation and owner acceptance",
       "state": "deferred"
+    },
+    {
+      "id": "ML-LIVE-01",
+      "milestone": "artefact-integration",
+      "owner": "Infrastructure + host composition + Mailer",
+      "criterion": "Conditional before approved live email activation only: Zoho account/region/assurance, sender DNS, scoped independent credentials, mandatory STARTTLS on 587, recipient restrictions in live acceptance, verified actual transport and authenticated provider evidence; synthetic ML-01 remains independent",
+      "procedure": "docs/EMAIL-PROVIDERS.md; explicitly authorised live Mailer acceptance",
+      "state": "deferred"
     }
   ]
 }

@@ -75,3 +75,7 @@ Authority: [nuxt-layers/architecture](https://github.com/nuxt-layers/architectur
 - [ ] Agree platform MVP separately; verify integrated user journeys and obtain explicit owner approval before Hetzner account/activation. Run production-specific acceptance afterwards.
 
 Existing technical documents remain the current local command/fixture references; historical acceptance claims are not newly verified. No assistant test/build execution; CI or owner validates.
+
+## Consolidated infrastructure reconciliation — email
+
+Retain the existing synthetic Mailpit installation and include the approved Zoho CPaaS transactional reference route in shared environment definitions, guarded live acceptance and production activation. Complete account/region and provider assurance, sender DNS, independently scoped credentials, network policy and Mailer live-mode acceptance before enabling. See [email provider selection and activation](docs/EMAIL-PROVIDERS.md). No live provider change is required for the existing PostgreSQL search upgrade.

@@ -104,3 +104,7 @@ Optional [processing tools](DESKTOP-OPTIONAL-PROCESSING.md) and protocol monitor
 ## Development readiness and subsequent artefact integration
 
 Follow [development readiness](DESKTOP-DEVELOPMENT-READINESS.md) for the final isolated certificate and Docker shutdown/restart checks. Use the [machine-readable consumer manifest](../desktop/contracts/infrastructure-consumer.json) and [deferred acceptance register](../desktop/contracts/deferred-acceptance.json) when developing each artefact. Optional application-specific backup profiles, consumer identities and Coolify deployment are deferred until the relevant owner and host composition need them. Development readiness does not imply full installation acceptance.
+
+## Email provider
+
+Retain the existing local Mailpit service for synthetic acceptance. Zoho CPaaS live delivery is a separate disabled-by-default planned profile, subject to [email provider activation requirements](EMAIL-PROVIDERS.md); it must not change or replace the default synthetic route. No account or secret is required to start Desktop.
