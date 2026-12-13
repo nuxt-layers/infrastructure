@@ -16,7 +16,9 @@ postgres_apt_version_observed=18.7-1.pgdg12+5
 pg_textsearch_sha=fa142d049d08eac45a263f5abc250c8877ae076e
 pgmq_sha=32c075bb6dbed66a303d1a792393c93e36c09a97
 pgvector_repository=https://github.com/pgvector/pgvector
-pgvector_ref=v0.8.2
-pgvector_sha=cab9da72c04353f143bb06b42ab70a403daac64a
-# pg_trgm is provided by PostgreSQL contrib; verify availability in the base image.
+pgvector_ref=v0.8.7
+pgvector_sha=f37c13f68b57d2c3472b2214fbcff699d6d34876
+# pg_trgm and unaccent are PostgreSQL contrib; use the same PostgreSQL 18 release.
+# pgvector 0.8.7 fixes CVE-2026-103484; source tag resolves to the SHA above.
+# Search extension source licences: PostgreSQL; ICU: Unicode/ICU licence (review bundled notices).
 # Direct source/base/runtime cron pins recorded; exact apt build/transitive closure and final pinned rebuild remain outstanding.

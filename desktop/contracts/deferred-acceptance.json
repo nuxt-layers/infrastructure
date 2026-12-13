@@ -130,6 +130,14 @@
       "criterion": "Approved native time policy, live authenticated NTS witness, both Windows and Docker VM clock quality, evidence freshness, failure/recovery and source failover; protected evidence reader and restoration of original Windows Time settings; unattended publisher lifecycle and automatic network-outage failover remain outstanding before full installation acceptance",
       "procedure": "enable-desktop-utc.ps1; verify-desktop-utc.ps1 -WaitSeconds 600; verify-desktop-utc-failover.ps1; verify-desktop-utc-recovery.ps1; restore-desktop-utc.ps1; register-desktop-utc-publisher.ps1; verify-desktop-utc-publisher.ps1",
       "state": "deferred"
+    },
+    {
+      "id": "DB-SEARCH-01",
+      "milestone": "artefact-integration",
+      "owner": "Infrastructure and each search-consuming artefact",
+      "criterion": "Actual immutable image, ICU, all required search extensions, full Node ICU, safe scope/ranking and workload isolation; upgrade and backup/restore evidence for selected modes",
+      "procedure": "docs/POSTGRES-SEARCH.md; operator reconciliation and owner acceptance",
+      "state": "deferred"
     }
   ]
 }

@@ -63,3 +63,5 @@ Owner screenshot at 20:38:52.081 UTC confirms PostgreSQL passed with restricted-
 ## Repository reconciliation
 
 Companion lockfile inspected in full: pnpm 12 multi-document YAML includes application importer, pg 8.16.3 and Temporal client 1.24.0. Earlier missing-lockfile assertion was incorrect. Frozen install/build and protected-branch checks remain to be verified. Companion PR #3 changes only node-forge lock entries from 1.4.2 to 1.4.4; validate separately. No extension upgrade target has been selected; preserve the tested local baseline. Full apt provenance, production inference resistance and operational upgrade/restore are release gates, not evidence of failed local functionality. Backup/restore qualification belongs to Phase 5; do not waive it.
+
+**Current search candidate:** the previous acceptance evidence above is historical. Vector 0.8.7, `unaccent`, and full ICU provisioning require new evidence. See [search provisioning](POSTGRES-SEARCH.md). The earlier vector 0.8.2 candidate must not be used for operational search (CVE-2026-103484).

@@ -54,10 +54,13 @@
       "requirements": [
         "owner migrations, explicit grants and RLS",
         "runtime receives runtime identity only",
-        "no bootstrap credentials"
+        "no bootstrap credentials",
+        "UTF-8 and ICU, native full-text search, pg_textsearch 1.5.1, vector 0.8.7, pg_trgm and unaccent; actual versions verified before use",
+        "Search consumers require full ICU in the host Node runtime; search indexes and models remain owner-selected"
       ],
       "acceptance": [
-        "DB-01"
+        "DB-01",
+        "DB-SEARCH-01"
       ]
     },
     {
