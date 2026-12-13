@@ -13,6 +13,7 @@ Assert-DesktopInfrastructureEngine
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $planPath=(Resolve-Path -LiteralPath $PreparedPlan).Path
 $plan=Get-Content -Raw -LiteralPath $planPath | ConvertFrom-Json -AsHashtable
+if ((git -C $root rev-parse HEAD).Trim() -cne $plan.revision -or @(git -C $root status --porcelain).Count) { throw 'Assess the exact prepared revision from a clean checkout.' }
 if ($plan.schemaVersion -ne 1 -or $plan.revision -notmatch '^[a-f0-9]{40}$' -or
     $plan.lockHash -ne (Get-FileHash -LiteralPath $plan.imageLock -Algorithm SHA256).Hash) {
     throw 'Prepared plan or image lock integrity mismatch.'
@@ -169,7 +170,8 @@ $results=@(foreach ($name in $references.Keys) {
             if ($finding) {
                 $evidence=Get-CloudflaredBinaryEvidence $id $finding.platform $approval.policy
                 if (-not $evidence.manifestDigest.Substring(7).StartsWith($finding.digestPrefix,[StringComparison]::Ordinal)) { throw 'Scanner platform digest differs.' }
-                $timestamp=[datetimeoffset]::UtcNow.ToString('o')
+                $timestampUnixMs=[datetimeoffset]::UtcNow.ToUnixTimeMilliseconds()
+                $timestamp=[datetimeoffset]::FromUnixTimeMilliseconds($timestampUnixMs).ToString('o')
                 $vexPath=Join-Path $directory "$name.openvex.json"
                 New-CloudflaredVexDocument $approval.policy $evidence $timestamp | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $vexPath -Encoding utf8
                 $effective=Join-Path $directory "$name.effective-fixable.txt"
@@ -182,7 +184,7 @@ $results=@(foreach ($name in $references.Keys) {
                 }
                 $entry.applicability=$evidence
                 $entry.applicability.policyHash=$approval.hash
-                $entry.applicability.timestamp=$timestamp
+                $entry.applicability.timestampUnixMs=$timestampUnixMs
                 $entry.effectiveFixableExitCode=$effectiveCode
                 if ($effectiveCode -eq 0) { $entry.state='reviewed-not-affected' }
             }

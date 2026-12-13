@@ -140,5 +140,5 @@ function Assert-PreparedSecurityReview {
         }
         if ($isApplicability) { Assert-CloudflaredApplicabilityEvidence $item $directory }
     }
-    Write-Host 'Exact image assessment verified and explicit operator security review acknowledged.'
+    Write-Host 'Exact image assessment and any approved applicability evidence verified; explicit operator security review acknowledged.'
 }

@@ -98,9 +98,10 @@ function Assert-CloudflaredApplicabilityEvidence {
         if ($Item.applicability[$key] -cne $evidence[$key]) { throw "Cloudflared applicability evidence differs: $key" }
     }
     if (-not $evidence.manifestDigest.Substring(7).StartsWith($finding.digestPrefix,[StringComparison]::Ordinal)) { throw 'Scanner platform digest differs.' }
-    $timestamp=[datetimeoffset]::Parse([string]$Item.applicability.timestamp)
+    if ($Item.applicability.timestampUnixMs -isnot [long] -and $Item.applicability.timestampUnixMs -isnot [int]) { throw 'Missing applicability timestamp.' }
+    $timestamp=[datetimeoffset]::FromUnixTimeMilliseconds([long]$Item.applicability.timestampUnixMs)
     if ($timestamp -gt [datetimeoffset]::UtcNow.AddMinutes(1) -or $timestamp -lt [datetimeoffset]::UtcNow.AddHours(-24)) { throw 'Cloudflared applicability evidence is stale.' }
-    $expected=New-CloudflaredVexDocument $policy $evidence ([string]$Item.applicability.timestamp)
+    $expected=New-CloudflaredVexDocument $policy $evidence ($timestamp.ToString('o'))
     $actual=(Get-Content -LiteralPath (Join-Path $Directory "$($Item.name).openvex.json") -Raw).Trim()
     if ($actual -cne ($expected | ConvertTo-Json -Depth 12).Trim()) { throw 'Retained OpenVEX statement differs from approved evidence.' }
 }
