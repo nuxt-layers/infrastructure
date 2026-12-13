@@ -75,6 +75,12 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Real login fixture failed: $($login.Role)" }
     }
     }
+    if ($Stage -in @('All','Search')) {
+        Get-Content -Raw (Join-Path $root 'postgres/verify-search.sql') | & docker compose @compose exec -T postgres-app psql -X -v ON_ERROR_STOP=1 -U fixture_admin -d fixture_db
+        if ($LASTEXITCODE -ne 0) { throw 'Search provider capability probe failed.' }
+        Get-Content -Raw (Join-Path $root 'tests/postgres/02-search.sql') | & docker compose @compose exec -T postgres-app psql -X -v ON_ERROR_STOP=1 -U fixture_admin -d fixture_db
+        if ($LASTEXITCODE -ne 0) { throw 'Multilingual search fixture failed.' }
+    }
     foreach ($pair in @(@{Stage='Search';Setup='19-scoped-search-setup.sql';Runtime='20-scoped-search-runtime.sql'},@{Stage='Transport';Setup='21-scoped-transport-setup.sql';Runtime='22-scoped-transport-runtime.sql'},@{Stage='Graph';Setup='23-scoped-graph-setup.sql';Runtime='24-scoped-graph-runtime.sql'})) {
         if ($Stage -notin @('All',$pair.Stage)) { continue }
         Invoke-Fixture $pair.Setup

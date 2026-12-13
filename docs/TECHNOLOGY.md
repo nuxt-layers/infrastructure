@@ -8,7 +8,8 @@ Zero additional local spend. Exact versions, licensing for selected builds, tran
 | Linux / Coolify / Traefik | Local Linux VM (existing hardware), Coolify and Traefik; production Hetzner VPS only after approval | Selected target; VM/resources unverified |
 | DNS / TLS | CoreDNS and step-ca candidates locally; public DNS/ACME after activation | Evaluate |
 | PostgreSQL | 18 application; separately persisted Temporal DB 18 compatibility candidate | Retain; verify support |
-| Extensions | AGE, pg_textsearch, PGMQ, pg_cron existing; pg_trgm and conditional pgvector | Verify exact releases and ABI; no global schema |
+| Extensions | Retain AGE, PGMQ, pg_cron; provision pg_textsearch, pgvector, pg_trgm, unaccent and ICU | Verify exact releases and ABI; no global schema |
+| Search runtime | Node.js full ICU; native PostgreSQL FTS, BM25, vector, trigram and configurable accent handling | See [search provisioning](POSTGRES-SEARCH.md); embeddings remain optional |
 | Pool / cache | Native pools; PgBouncer conditional; in-process or PostgreSQL regenerable cache | Evaluate |
 | MQ alternatives | NATS JetStream; Redis-compatible cache only justified separately | Conditional |
 | Temporal | Controlled server/schema migration, worker and optional UI | Selected supported profile |

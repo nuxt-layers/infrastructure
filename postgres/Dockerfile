@@ -8,10 +8,13 @@ ARG TEXTSEARCH_REF=v1.5.1
 ARG PGMQ_REF=v1.13.0
 ARG TEXTSEARCH_SHA=fa142d049d08eac45a263f5abc250c8877ae076e
 ARG PGMQ_SHA=32c075bb6dbed66a303d1a792393c93e36c09a97
-ARG VECTOR_SHA=cab9da72c04353f143bb06b42ab70a403daac64a
-RUN apt-get update && apt-get install -y --no-install-recommends \
+ARG VECTOR_SHA=f37c13f68b57d2c3472b2214fbcff699d6d34876
+# Match PGXS headers to the actual pinned base server package; fail if apt no longer provides them.
+RUN server_version="$(dpkg-query -W -f='${Version}' postgresql-18)" \
+    && apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates git make gcc g++ flex bison \
-    postgresql-server-dev-18 libreadline-dev libicu-dev \
+    "postgresql-server-dev-18=$server_version" libreadline-dev libicu-dev \
+    && test "$(dpkg-query -W -f='${Version}' postgresql-18)" = "$server_version" \
     && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /build-evidence && dpkg-query -W > /build-evidence/builder-packages.tsv
 ENV PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config
@@ -28,7 +31,7 @@ RUN git clone --depth 1 --branch "${PGMQ_REF}" https://github.com/pgmq/pgmq.git 
     && make -C /src/pgmq/pgmq-extension PG_CONFIG="${PG_CONFIG}" \
     && make -C /src/pgmq/pgmq-extension PG_CONFIG="${PG_CONFIG}" install
 
-# Optional vector capability: install files, do not enable in every database.
+# Vector support is provisioned in application databases; use remains owner-selected.
 RUN git init /src/pgvector \
     && git -C /src/pgvector fetch --depth 1 https://github.com/pgvector/pgvector.git "${VECTOR_SHA}" \
     && git -C /src/pgvector checkout --detach FETCH_HEAD \
@@ -36,16 +39,25 @@ RUN git init /src/pgvector \
     && make -C /src/pgvector PG_CONFIG="${PG_CONFIG}" OPTFLAGS="" -j2 \
     && make -C /src/pgvector PG_CONFIG="${PG_CONFIG}" install
 
+RUN "$PG_CONFIG" --configure | grep -q -- '--with-icu' \
+    && cp /src/pg_textsearch/LICENSE /build-evidence/pg_textsearch.LICENSE \
+    && cp /src/pgvector/LICENSE /build-evidence/pgvector.LICENSE
+
 FROM ${POSTGRES_BASE}
 COPY --from=extensions /build-evidence/ /usr/share/nuxt-layers/build-evidence/
 ARG CRON_PACKAGE_VERSION=1.6.8-2.pgdg12+1
 # pg_cron requires the extension binary in the runtime, not only the builder.
-RUN apt-get update && apt-get install -y --no-install-recommends "postgresql-18-cron${CRON_PACKAGE_VERSION:+=$CRON_PACKAGE_VERSION}" \
+RUN server_version="$(dpkg-query -W -f='${Version}' postgresql-18)" \
+    && apt-get update && apt-get install -y --no-install-recommends "postgresql-18-cron${CRON_PACKAGE_VERSION:+=$CRON_PACKAGE_VERSION}" \
+    && test "$(dpkg-query -W -f='${Version}' postgresql-18)" = "$server_version" \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=extensions /usr/lib/postgresql/18/lib/vector.so /usr/lib/postgresql/18/lib/
 COPY --from=extensions /usr/lib/postgresql/18/lib/age.so /usr/lib/postgresql/18/lib/
 COPY --from=extensions /usr/lib/postgresql/18/lib/pg_textsearch.so /usr/lib/postgresql/18/lib/
 # SQL scripts and control files are installed by each upstream PGXS make install.
 COPY --from=extensions /usr/share/postgresql/18/extension/ /usr/share/postgresql/18/extension/
-RUN dpkg-query -W > /usr/share/nuxt-layers/build-evidence/runtime-packages.tsv
+RUN test -f /usr/share/postgresql/18/extension/pg_trgm.control \
+    && test -f /usr/share/postgresql/18/extension/unaccent.control \
+    && test -f /usr/share/postgresql/18/tsearch_data/unaccent.rules \
+    && dpkg-query -W > /usr/share/nuxt-layers/build-evidence/runtime-packages.tsv
 COPY init/ /docker-entrypoint-initdb.d/

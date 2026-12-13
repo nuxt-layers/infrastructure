@@ -33,5 +33,19 @@ BEGIN
    RAISE EXCEPTION 'Tenant predicate failed: %', n;
  END IF;
 END $$;
+CREATE TEXT SEARCH CONFIGURATION infra_acceptance.french_unaccent (COPY = pg_catalog.french);
+ALTER TEXT SEARCH CONFIGURATION infra_acceptance.french_unaccent
+ ALTER MAPPING FOR hword, hword_part, word WITH public.unaccent, pg_catalog.french_stem;
+DO $
+BEGIN
+ IF NOT (to_tsvector('infra_acceptance.french_unaccent','Les cafés') @@ plainto_tsquery('infra_acceptance.french_unaccent','cafe')) THEN
+   RAISE EXCEPTION 'French accent-aware stemming failed';
+ END IF;
+ IF public.similarity('search','serch') <= 0
+    OR ('[1,0]'::public.vector OPERATOR(public.<->) '[0,1]'::public.vector) <= 0
+    OR NOT ('a' COLLATE pg_catalog."und-x-icu" < 'b' COLLATE pg_catalog."und-x-icu") THEN
+   RAISE EXCEPTION 'Trigram, vector or ICU comparison failed';
+ END IF;
+END $;
 RESET search_path;
-\echo 'PASS: BM25 ranking and example tenant predicate'
+\echo 'PASS: BM25 ranking, example tenant predicate, French FTS, trigram, vector and ICU comparison'

@@ -27,3 +27,7 @@ Companion [infrastructure-test PR #2](https://github.com/nuxt-layers-test/infras
 ## Outstanding
 
 Base digest and direct cron package version are recorded from the successful local runs; rebuild with the exact cron pin and capture complete dependency provenance. No specific extension upgrade is authorised merely because a new release exists. The local restricted graph/queue and crash fixtures passed; final combined run, cron functional acceptance, search inference resistance, real host diagnostics and operational upgrade/restore remain release gates.
+
+## Search-specific upgrade
+
+Apply the [search provisioning procedure](POSTGRES-SEARCH.md) for vector 0.8.7 and ICU version changes. Rebuild the application and its pgBackRest derivative together; preserve the Temporal database image and existing backup configuration. Verify the actually running image and extension versions, not only a mutable local tag. Reindex affected collation-dependent objects before refreshing recorded collation versions; confirm search generations, extension privileges, retrieval and restore behaviour against the old baseline.
