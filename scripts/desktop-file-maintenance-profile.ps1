@@ -1,9 +1,10 @@
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 #Requires -Version 7
 # Dot-source only. No Docker invocation or mutation in these helpers.
 function Get-DesktopFileMaintenanceProfile([hashtable]$Config,[string]$OperationsDirectory) {
     if (-not $Config.fileBackup) { throw 'File backup is not configured.' }
     $lock = Get-Content -LiteralPath $Config.imageLock -Raw | ConvertFrom-Json -AsHashtable
-    if ($lock.RESTIC_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed restic image required.' }
+    Assert-DesktopRuntimeImage $lock.RESTIC_IMAGE 'RESTIC_IMAGE'
     $f = $Config.fileBackup
     $source = (Resolve-Path -LiteralPath $f.sourceDirectory).Path
     $repo = (Resolve-Path -LiteralPath $f.repositoryDirectory).Path

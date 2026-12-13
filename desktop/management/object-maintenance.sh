@@ -154,7 +154,9 @@ cycle() {
     restic=$(jq -er '.resticImage' "$root/profile.json") || { publish configuration-invalid; return; }
     hour=$(jq -er '.hour' "$root/profile.json") || { publish configuration-invalid; return; }
     timezone=$(jq -er '.timeZone' "$root/profile.json") || { publish configuration-invalid; return; }
-    printf '%s' "$restic" | grep -Eq '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$' &&
+    { printf '%s' "$restic" | grep -Eq '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$' ||
+      { printf '%s' "$restic" | grep -Eq '^sha256:[a-f0-9]{64}$' &&
+        [ "$(docker image inspect --format '{{index .Config.Labels "org.nuxt-layers.desktop.provider"}}' "$restic")" = RESTIC_IMAGE ]; }; } &&
       printf '%s' "$hour" | grep -Eq '^([0-9]|1[0-9]|2[0-3])$' &&
       printf '%s' "$timezone" | grep -Eq '^[a-zA-Z0-9_+/-]+$' &&
       [ -f "/usr/share/zoneinfo/$timezone" ] || { publish configuration-invalid; return; }

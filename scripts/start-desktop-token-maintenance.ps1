@@ -3,6 +3,7 @@
 param()
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 $security=Join-Path $base 'development/temporal-security'
@@ -15,7 +16,7 @@ $lockPath=Join-Path $state 'image.txt'
 $source='mcr.microsoft.com/dotnet/sdk:10.0'
 $maintenance=Get-Content -LiteralPath (Join-Path $base 'operations/maintenance.json') -Raw | ConvertFrom-Json
 $reviewed=Get-Content -LiteralPath $maintenance.imageLock -Raw | ConvertFrom-Json
-if ($reviewed.MAINTENANCE_IMAGE -and $reviewed.MAINTENANCE_IMAGE -notmatch '^mcr\.microsoft\.com/dotnet/sdk:10\.0@sha256:[a-f0-9]{64}$') { throw 'Invalid reviewed maintenance image.' }
+if ($reviewed.MAINTENANCE_IMAGE) { Assert-DesktopRuntimeImage $reviewed.MAINTENANCE_IMAGE 'MAINTENANCE_IMAGE' 'mcr.microsoft.com/dotnet/sdk:10.0' }
 if ($reviewed.MAINTENANCE_IMAGE -and -not (Test-Path -LiteralPath $lockPath)) { Set-Content -LiteralPath $lockPath -Value $reviewed.MAINTENANCE_IMAGE -NoNewline }
 if (-not (Test-Path -LiteralPath $lockPath)) {
     $description=docker buildx imagetools inspect $source | Out-String
@@ -25,7 +26,7 @@ if (-not (Test-Path -LiteralPath $lockPath)) {
 }
 $image=Get-Content -LiteralPath $lockPath -Raw
 if ($reviewed.MAINTENANCE_IMAGE -and $image -ne $reviewed.MAINTENANCE_IMAGE) { throw 'Maintenance runtime differs from installed lock; explicit upgrade required.' }
-if ($image -notmatch '^mcr\.microsoft\.com/dotnet/sdk:10\.0@sha256:[a-f0-9]{64}$') { throw 'Invalid maintenance image lock.' }
+Ensure-DesktopRuntimeImage $image 'MAINTENANCE_IMAGE' 'mcr.microsoft.com/dotnet/sdk:10.0'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $name='nuxt-layers-desktop-temporal-maintenance'
 $mounts=@()
@@ -49,7 +50,7 @@ if ($existing.Count) {
 }
 $status=Join-Path $state 'status.json'
 if (Test-Path -LiteralPath $status) { Remove-Item -LiteralPath $status -Force }
-docker run -d --name $name --label 'com.docker.compose.project=nuxt-layers-maintenance' --label 'com.docker.compose.service=temporal-token-renewal' --label 'nuxt-layers.scope=desktop-temporal-maintenance' --restart unless-stopped --init --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 128 --tmpfs '/tmp:rw,nosuid,nodev,size=64m' -e HOME=/tmp -e POWERSHELL_TELEMETRY_OPTOUT=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 --log-opt max-size=10m --log-opt max-file=3 @mounts --entrypoint pwsh $image -NoLogo -NoProfile -NonInteractive -File /worker/loop.ps1 | Out-Null
+docker run -d --pull never --name $name --label 'com.docker.compose.project=nuxt-layers-maintenance' --label 'com.docker.compose.service=temporal-token-renewal' --label 'nuxt-layers.scope=desktop-temporal-maintenance' --restart unless-stopped --init --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 128 --tmpfs '/tmp:rw,nosuid,nodev,size=64m' -e HOME=/tmp -e POWERSHELL_TELEMETRY_OPTOUT=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 --log-opt max-size=10m --log-opt max-file=3 @mounts --entrypoint pwsh $image -NoLogo -NoProfile -NonInteractive -File /worker/loop.ps1 | Out-Null
 for ($i=0;$i -lt 60;$i++) {
     if (Test-Path -LiteralPath $status) {
         $result=Get-Content -LiteralPath $status -Raw | ConvertFrom-Json

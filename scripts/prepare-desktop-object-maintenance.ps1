@@ -3,6 +3,7 @@
 param()
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 $dir=Join-Path $base 'development'
@@ -27,9 +28,9 @@ try {
     }
     if (-not (Test-Path -LiteralPath $repo -PathType Container) -or -not (Test-Path -LiteralPath $password -PathType Leaf) -or (Within $repo $base) -or (Within $base $repo) -or (Within $password $base) -or (Within $password $repo)) { throw 'Independent repository and separate password required.' }
     $lock=Get-Content -LiteralPath $config.imageLock -Raw | ConvertFrom-Json -AsHashtable
-    if ($lock.RESTIC_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed restic image required.' }
-    docker pull $lock.RESTIC_IMAGE | Out-Null
-    $id=docker create --label 'nuxt-layers.scope=object-profile-probe' --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -e HOME=/tmp -e RESTIC_CACHE_DIR=/tmp/cache --mount "type=bind,src=$repo,dst=/backup,readonly" --mount "type=bind,src=$password,dst=/run/backup-password,readonly" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup --no-lock snapshots --latest 1
+    Assert-DesktopRuntimeImage $lock.RESTIC_IMAGE 'RESTIC_IMAGE'
+    Ensure-DesktopRuntimeImage $lock.RESTIC_IMAGE 'RESTIC_IMAGE'
+    $id=docker create --pull never --label 'nuxt-layers.scope=object-profile-probe' --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp -e HOME=/tmp -e RESTIC_CACHE_DIR=/tmp/cache --mount "type=bind,src=$repo,dst=/backup,readonly" --mount "type=bind,src=$password,dst=/run/backup-password,readonly" $lock.RESTIC_IMAGE --password-file /run/backup-password -r /backup --no-lock snapshots --latest 1
     try {
         $mounts=@((docker inspect --format '{{json .Mounts}}' $id) | ConvertFrom-Json)
         $sources=@{}
