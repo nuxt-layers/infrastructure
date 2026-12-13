@@ -1,11 +1,20 @@
 #Requires -Version 7
 [CmdletBinding()]
-param([Parameter(Mandatory)][securestring]$ApiToken,[switch]$AcceptManagementAuthority)
+param([Parameter(Mandatory)][securestring]$ApiToken,[switch]$AcceptManagementAuthority,[string]$ImageLock)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if (-not $AcceptManagementAuthority) { throw 'Explicit management authority required.' }
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\management'
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
+if (-not $ImageLock) {
+    $configPath=Join-Path $env:LOCALAPPDATA 'NuxtLayers/operations/maintenance.json'
+    if (-not (Test-Path -LiteralPath $configPath)) { throw 'Supply the reviewed installed runtime image lock.' }
+    $ImageLock=(Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json).imageLock
+}
+$lock=Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
+Assert-DesktopRuntimeImage $lock.NGINX_IMAGE 'NGINX_IMAGE'
+$probeId=(docker image inspect --format '{{.Id}}' $lock.NGINX_IMAGE | Out-String).Trim()
 $guard = [IO.File]::Open((Join-Path $dir 'registration.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     $statePath = Join-Path $dir 'registration.json'
@@ -42,7 +51,8 @@ try {
     $compose = @'
 services:
   bind-probe:
-    image: nginx:stable-alpine@sha256:0985e772fb9f729e6fa0980da05fca5d9c468e870eed43071545afa9d2e27d94
+    image: __REVIEWED_IMAGE__
+    pull_policy: never
     restart: unless-stopped
     volumes:
       - /var/lib/docker/volumes/nuxt-layers-management_daemon_data/_data/nuxt-layers-probe:/usr/share/nginx/html:ro
@@ -56,6 +66,7 @@ services:
     labels:
       nuxt-layers.scope: desktop-coolify-probe
 '@
+    $compose=$compose.Replace('__REVIEWED_IMAGE__',$lock.NGINX_IMAGE)
     $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($compose)))
     if (-not $state.probeUuid) {
         if (@((Api GET 'services' $null) | Where-Object name -eq $name).Count) { throw 'Existing service requires reconciliation.' }
@@ -79,6 +90,7 @@ services:
     $ids = @(docker ps -q --filter 'label=nuxt-layers.scope=desktop-coolify-probe')
     if ($ids.Count -ne 1) { throw 'Probe container identity not unique.' }
     $inspect = @(docker inspect $ids[0] | Out-String | ConvertFrom-Json)[0]
+    if ($inspect.Image -cne $probeId) { throw 'Probe executed an image other than the reviewed runtime.' }
     $binding = @($inspect.HostConfig.PortBindings.'80/tcp')
     $mount = @($inspect.Mounts | Where-Object Destination -eq '/usr/share/nginx/html')
     if ($binding.Count -ne 1 -or $binding[0].HostIp -ne '127.0.0.1' -or $binding[0].HostPort -ne '18082' -or $mount.Count -ne 1 -or $mount[0].RW -or $mount[0].Source -ne '/var/lib/docker/volumes/nuxt-layers-management_daemon_data/_data/nuxt-layers-probe' -or $inspect.HostConfig.Privileged -or $inspect.HostConfig.NetworkMode -eq 'host') { throw 'Applied probe configuration differs from approved local policy.' }

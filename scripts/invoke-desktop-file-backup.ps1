@@ -8,9 +8,10 @@ param([Parameter(Mandatory)][string]$ImageLock,
       [string]$RestoreDirectory)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $lock = Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
-if ($lock.RESTIC_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed restic image required.' }
+Assert-DesktopRuntimeImage $lock.RESTIC_IMAGE 'RESTIC_IMAGE'
 $source = (Resolve-Path -LiteralPath $SourceDirectory).Path
 $repo = (Resolve-Path -LiteralPath $RepositoryDirectory).Path
 $password = (Resolve-Path -LiteralPath $PasswordFile).Path

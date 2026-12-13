@@ -4,7 +4,10 @@
 param(
     [Parameter(Mandatory,ParameterSetName='Tasks')][switch]$TasksOnly,
     [Parameter(Mandatory,ParameterSetName='Installation')][switch]$DestroyDisposableInstallation,
-    [Parameter(ParameterSetName='Installation')][string]$ImageLock
+    [Parameter(ParameterSetName='Installation')][string]$ImageLock,
+    [Parameter(ParameterSetName='Installation')][string]$PreparedPlan,
+    [Parameter(ParameterSetName='Installation')][string]$SecurityAssessment,
+    [Parameter(ParameterSetName='Installation')][switch]$AcceptSecurityReview
 )
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
@@ -179,6 +182,9 @@ if (-not $persistentManagement) {
 Write-Host "Planned removal: $($tasks.Count) legacy tasks, $($containers.Count) containers, $($volumes.Count) project volumes, $($networks.Count) project networks, $($paths.Count) protected local state directories, plus legacy Coolify daemon directory contents only for the legacy layout."
 Write-Host 'Independent backup directories, dependency cache, images, other projects, native Debian and Windows security settings are excluded.'
 if (-not $PSCmdlet.ShouldProcess('Disposable Nuxt Layers Docker Desktop installation','Permanently remove project resources, generated credentials and verified Coolify data')) { return }
+# Destruction requires a reviewed replacement candidate; WhatIf remains a preview.
+. (Join-Path $PSScriptRoot 'infrastructure-lifecycle.ps1')
+Assert-PreparedSecurityReview -PlanPath $PreparedPlan -AssessmentPath $SecurityAssessment -AcceptSecurityReview:$AcceptSecurityReview
 # Do not allow task execution during destruction.
 foreach ($task in $tasks) {
     $current=Get-ScheduledTask -TaskPath '\' -TaskName $task.TaskName

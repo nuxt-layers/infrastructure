@@ -4,7 +4,7 @@ The public commands are Desktop-specific. Native Linux deployment uses separatel
 
 | Command | Boundary |
 |---|---|
-| install-infrastructure.ps1 | Prepare immutable inputs and uniquely tagged images, then explicitly install into a clean installation boundary |
+| install-infrastructure.ps1 | Prepare immutable inputs and uniquely tagged images, assess the prepared candidate, then explicitly install into a clean installation boundary |
 | update-infrastructure.ps1 | Inventory, reconcile existing pinned configuration, or stage/rehearse/apply an application database upgrade |
 | get-infrastructure-status.ps1 | Read-only redacted inventory, expected-service observations, recovery configuration and qualified UTC state |
 | verify-infrastructure.ps1 | Explicitly authorised provider and operational acceptance scopes |
@@ -17,7 +17,13 @@ Run in elevated PowerShell from the reviewed, clean infrastructure checkout:
 
     .\scripts\install-infrastructure.ps1 -Stage Prepare
 
-Preparation may download dependencies, pull reviewed immutable manifests and build five candidate images. It does not stop, remove, recreate or retag running installation resources. The resulting JSON plan binds the repository revision, image-lock hash, candidate image IDs, Jena archive and pgBackRest version. Review actual package/build evidence, licences, image availability, vulnerability findings and compatibility before authorising installation. Retain the prepared plan, image lock and images outside the disposable installation. A local Docker image ID is not a registry publication digest.
+Preparation may download dependencies, pull reviewed immutable manifests and build seven platform candidate images (including the patched common PostgreSQL 18 base and the ontology runtime) and nine patched provider derivatives. New builds request SBOM and minimum provenance attestations and retain BuildKit metadata; the active Docker Desktop image store must support attestations. Do not switch image stores while an installation exists without a separately reviewed migration. It does not stop, remove, recreate or retag running installation resources. The resulting JSON plan binds the repository revision, source-lock and runtime-lock hashes, candidate image IDs, Jena archive and pgBackRest version. Review actual package/build evidence, licences, image availability, vulnerability findings and compatibility before authorising installation. Retain the prepared plan, both image locks, build metadata, assessment reports and images outside the disposable installation. A local Docker image ID is not a registry publication digest.
+
+Preparation retains the plan before assessing it. Scout writes timestamped local evidence, including fixable critical/high details, full SARIF findings, SPDX inventories and image identities. Findings or scanner errors block preparation and the installer. Reassess an existing plan without pulling or building:
+
+    .\scripts\install-infrastructure.ps1 -Stage Assess -PreparedPlan '<existing prepared.json>'
+
+A successful scan is not security acceptance. Review the remaining CVEs, source licences, provenance retention, and privileged execution. New prepared plans include the ontology derivative, patched PostgreSQL 18 base and immutable management-host base. The original PostgreSQL, Coolify, Java and Debian bases, Go and Node builders, and provider derivative bases are assessed as build sources, not directly executed runtime images. Provider derivatives are identified by exact local image IDs in a separate runtime lock; registry references for unchanged providers remain digest-pinned. The maintenance source is Ubuntu 24.04, not the .NET SDK. All source findings still require explicit review; a vulnerable runtime image cannot pass. Earlier plans lack these inputs; they are suitable only for historical vulnerability assessment. Confirm full runtime closure before acceptance. The destructive retirement and clean installation commands require the exact prepared plan, a complete successful security assessment no more than 24 hours old and explicit operator security review acceptance. The gate checks current image identities, plan and lock hashes, image coverage, finding status and retained report hashes. It does not independently establish licence compliance, runtime isolation, provenance authenticity or risk treatment. Do not retire or install until these gaps and the security review have been resolved.
 
 For the disposable installation observed 13 December 2026, retain the independent UTC publisher/witness and Windows settings. Retain all source repositories, unrelated Docker resources, reviewed dependency cache, independent repositories and recovery keys. Existing archive volumes are not independent recovery custody. Confirm that all old test data may be destroyed; export anything that must survive first.
 
@@ -25,13 +31,13 @@ Preview only:
 
     .\scripts\retire-desktop-installation.ps1 -DestroyDisposableInstallation -WhatIf
 
-Inspect the selected resources and resolve any foreign mounts, active tasks, recovery dependencies or interrupted operations. Only after explicit owner destruction approval repeat without WhatIf. Do not use Docker system prune. Do not erase the independent UTC installation. No retirement is implied by Prepare.
+Inspect the selected resources and resolve any foreign mounts, active tasks, recovery dependencies or interrupted operations. Only after full security review and explicit owner destruction approval repeat without WhatIf, supplying -PreparedPlan, -SecurityAssessment (the reviewed summary.json) and -AcceptSecurityReview. This switch acknowledges the reviewed residual CVEs, licences, provenance, privileged execution and complete runtime coverage; it is not permission to waive the automated findings gate. Do not use Docker system prune. Do not erase the independent UTC installation. No retirement is implied by Prepare.
 
 ## Install after approved retirement
 
 Choose two separate existing empty protected directories outside LOCALAPPDATA/NuxtLayers, on independently held storage where possible: one for database repositories and one for the database recovery keys. Use new repositories per installation. Verify the real physical failure domains, access control and key custody; directory separation alone is insufficient.
 
-    .\scripts\install-infrastructure.ps1 -Stage Install -DatabaseBackupRoot '<approved empty directory>' -RecoveryKeyDirectory '<approved separate empty directory>' -ConfirmIndependentRecoveryCustody -AcceptReviewedDependencies -AcceptLocalResidualRisk -AcceptManagementAuthority -AcceptDatabaseRestart
+    .\scripts\install-infrastructure.ps1 -Stage Install -DatabaseBackupRoot '<approved empty directory>' -RecoveryKeyDirectory '<approved separate empty directory>' -ConfirmIndependentRecoveryCustody -AcceptReviewedDependencies -AcceptLocalResidualRisk -AcceptManagementAuthority -AcceptDatabaseRestart -SecurityAssessment '<reviewed summary.json>' -AcceptSecurityReview
 
 Do not copy this command with placeholder paths unchanged. The command refuses pre-existing installation resources and binds the preparation to the exact checkout. It generates fresh configuration and credentials, and retains earlier local image identities. Independent database key copies are created without overwrite and verified before initial backup. Protect them separately from data. An interrupted installation leaves evidence and an intent marker; do not blindly rerun, delete the marker or remove data. Reconcile the actual stage and dependencies first.
 

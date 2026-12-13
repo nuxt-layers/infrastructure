@@ -1,0 +1,21 @@
+# CoreDNS 1.15.0 source, with reported vulnerable Go modules explicitly updated.
+ARG PROVIDER_BASE
+ARG GO_IMAGE
+FROM ${GO_IMAGE} AS build
+ENV GOTOOLCHAIN=local CGO_ENABLED=0
+WORKDIR /src
+RUN git init . \
+    && git fetch --depth 1 https://github.com/coredns/coredns.git a6fde3fe339c6ec848447e11cc9796be8c97b4e0 \
+    && git checkout --detach FETCH_HEAD \
+    && test "$(git rev-parse HEAD)" = a6fde3fe339c6ec848447e11cc9796be8c97b4e0 \
+    && go get github.com/klauspost/compress@v1.20.2 golang.org/x/net@v0.62.0 \
+    && go mod download && go mod verify \
+    && mkdir -p /out \
+    && go build -mod=readonly -trimpath -buildvcs=true -tags=grpcnotrace -ldflags='-X github.com/coredns/coredns/coremain.GitCommit=a6fde3fe339c-security' -o /out/coredns . \
+    && go version -m /out/coredns > /out/coredns-build.txt \
+    && cp go.mod go.sum LICENSE /out/
+# Match upstream's privilege boundary and distroless filesystem.
+FROM ${PROVIDER_BASE}
+COPY --from=build /out/coredns /coredns
+COPY --from=build /out/coredns-build.txt /out/go.mod /out/go.sum /out/LICENSE /usr/share/nuxt-layers/build-evidence/
+USER 65532:65532

@@ -22,6 +22,9 @@ services:
       options: {max-size: "10m", max-file: "3"}
   dns:
     image: ${COREDNS_IMAGE:?Reviewed digest required}
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     command: ["-conf", "/config/Corefile.authoritative"]
     volumes:

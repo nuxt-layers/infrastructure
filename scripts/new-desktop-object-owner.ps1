@@ -4,10 +4,11 @@ param([Parameter(Mandatory)][ValidatePattern('^[a-z][a-z0-9-]{1,29}[a-z0-9]$')][
       [Parameter(Mandatory)][string]$ImageLock,[switch]$AcceptObjectRestart)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if (-not $AcceptObjectRestart) { throw 'Explicit SeaweedFS restart approval required.' }
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:COMPOSE_FILE -or $env:COMPOSE_PROJECT_NAME -or $env:LOCAL_CONFIG_DIR -or $env:SEAWEFS_IMAGE -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Unmodified Docker Desktop Linux context required.' }
 $lock = Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
-if ($lock.AWS_CLI_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed AWS CLI image digest required.' }
+Ensure-DesktopRuntimeImage $lock.AWS_CLI_IMAGE 'AWS_CLI_IMAGE'
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $PSScriptRoot 'desktop-object-guard.ps1')
@@ -29,7 +30,7 @@ try {
     $awsConfig = Join-Path $target 'aws-config'
     "[default]`nregion = us-east-1`ns3 =`n    addressing_style = path" | Set-Content -LiteralPath $awsConfig -Encoding utf8
     function Invoke-S3($CredentialPath,[string[]]$Arguments) {
-        docker run --rm --network nuxt-layers-development_application --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp -e AWS_EC2_METADATA_DISABLED=true -e AWS_PAGER= -e AWS_SHARED_CREDENTIALS_FILE=/run/credentials -e AWS_CONFIG_FILE=/run/aws-config --mount "type=bind,src=$CredentialPath,dst=/run/credentials,readonly" --mount "type=bind,src=$awsConfig,dst=/run/aws-config,readonly" $lock.AWS_CLI_IMAGE --endpoint-url http://seaweedfs:8333 s3api @Arguments
+        docker run --rm --pull never --network nuxt-layers-development_application --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -e HOME=/tmp -e AWS_EC2_METADATA_DISABLED=true -e AWS_PAGER= -e AWS_SHARED_CREDENTIALS_FILE=/run/credentials -e AWS_CONFIG_FILE=/run/aws-config --mount "type=bind,src=$CredentialPath,dst=/run/credentials,readonly" --mount "type=bind,src=$awsConfig,dst=/run/aws-config,readonly" $lock.AWS_CLI_IMAGE --endpoint-url http://seaweedfs:8333 s3api @Arguments
     }
     function Write-Credentials($Path,$Credential) {
         @('[default]',"aws_access_key_id = $($Credential.accessKey)","aws_secret_access_key = $($Credential.secretKey)") | Set-Content -LiteralPath $Path -Encoding utf8

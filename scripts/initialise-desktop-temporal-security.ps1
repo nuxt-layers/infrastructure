@@ -5,10 +5,11 @@ using namespace System.Security.Cryptography.X509Certificates
 param([Parameter(Mandatory)][string]$ImageLock)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 . (Join-Path $PSScriptRoot '../desktop/temporal/credentials.ps1')
 $lock = Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
-if ($lock.TEMPORAL_ADMIN_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed Temporal admin CLI digest required.' }
+Assert-DesktopRuntimeImage $lock.TEMPORAL_ADMIN_IMAGE 'TEMPORAL_ADMIN_IMAGE'
 $development = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
 if (-not (Test-Path (Join-Path $development 'development.env'))) { throw 'Provision protected development configuration first.' }
 . (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')

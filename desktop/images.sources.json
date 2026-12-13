@@ -2,17 +2,20 @@
   "COOLIFY_IMAGE": "ghcr.io/coollabsio/coolify:4.7.10",
   "COOLIFY_POSTGRES_IMAGE": "postgres:15.20-alpine",
   "COOLIFY_REDIS_IMAGE": "valkey/valkey:7.2.17",
-  "DOCKER_CLI_IMAGE": "docker:28.5.2-cli",
+  "GO_BUILD_IMAGE": "golang:1.27.4-bookworm",
+  "MANAGEMENT_BASE_IMAGE": "debian:13-slim",
+  "DOCKER_CLI_IMAGE": "docker:29.10.2-cli",
   "TRAEFIK_IMAGE": "traefik:v3.8.2",
   "COREDNS_IMAGE": "coredns/coredns:1.15.0",
   "JAVA_IMAGE": "eclipse-temurin:21.0.13.1_2-jdk-noble",
   "RESTIC_IMAGE": "restic/restic:0.20.0",
   "TEMPORAL_ADMIN_IMAGE": "temporalio/admin-tools:1.32.3",
-  "AWS_CLI_IMAGE": "amazon/aws-cli:2.40.0",
+  "AWS_CLI_IMAGE": "amazon/aws-cli:2.43.6",
   "JENA_SHA512": "828ac4bc3b377eacbadd888de5558039688a28eb5357fc741c2eb833582447f53455f75857bd1c832114c9d58beb671d581bad84ea5f0f31d3aff74fe805f0ce",
   "SEAWEFS_IMAGE": "chrislusf/seaweedfs:4.57",
   "MAILPIT_IMAGE": "axllent/mailpit:v1.35.1",
   "TEMPORAL_SERVER_IMAGE": "temporalio/server:1.32.3",
   "NGINX_IMAGE": "nginx:1.30.9-alpine",
-  "MAINTENANCE_IMAGE": "mcr.microsoft.com/dotnet/sdk:10.0"
+  "MAINTENANCE_IMAGE": "ubuntu:24.04",
+  "NODE_BUILD_IMAGE": "node:24.24.0-alpine3.24"
 }

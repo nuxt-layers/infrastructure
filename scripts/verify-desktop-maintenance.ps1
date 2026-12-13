@@ -8,6 +8,7 @@ disposable, network-disabled fixtures. No live backup marker or clock changes.
 param([switch]$ObservationsOnly,[switch]$RequireComplete)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Unmodified Docker Desktop Linux engine required.' }
 $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 $operations=Join-Path $base 'operations'
@@ -129,9 +130,9 @@ try {
     if (-not $config) { throw 'Maintenance configuration missing.' }
     $lock=Get-Content -LiteralPath $config.imageLock -Raw | ConvertFrom-Json -AsHashtable
     $resticImage=$lock.RESTIC_IMAGE
-    if ($resticImage -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed restic digest missing.' }
+    Ensure-DesktopRuntimeImage $resticImage 'RESTIC_IMAGE'
     Fixture 'Isolated restic scheduled backup and restore' 'PASS: isolated restic scheduling, duplicate suppression, integrity, restore and invalid-marker refusal.' {
-        docker run --rm --pull missing --name "nl-maintenance-$run-file" --label 'nuxt-layers.scope=maintenance-acceptance' --network none --init --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 128 --tmpfs '/tmp:rw,nosuid,nodev,size=64m' --tmpfs '/source:rw,nosuid,nodev,size=1m' --tmpfs '/backup:rw,nosuid,nodev,size=64m' --tmpfs '/state:rw,nosuid,nodev,size=1m' --tmpfs '/run:rw,nosuid,nodev,size=1m' --mount (Get-FixtureMount 'desktop/maintenance/file-backup-loop.sh' '/fixture/loop.sh') --mount (Get-FixtureMount 'desktop/maintenance/acceptance-file.sh' '/fixture/acceptance.sh') --entrypoint sh $resticImage -ec 'tr -d "\r" </fixture/acceptance.sh >/tmp/acceptance.sh; exec timeout 300 sh /tmp/acceptance.sh'
+        docker run --rm --pull never --name "nl-maintenance-$run-file" --label 'nuxt-layers.scope=maintenance-acceptance' --network none --init --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --cpus 1 --pids-limit 128 --tmpfs '/tmp:rw,nosuid,nodev,size=64m' --tmpfs '/source:rw,nosuid,nodev,size=1m' --tmpfs '/backup:rw,nosuid,nodev,size=64m' --tmpfs '/state:rw,nosuid,nodev,size=1m' --tmpfs '/run:rw,nosuid,nodev,size=1m' --mount (Get-FixtureMount 'desktop/maintenance/file-backup-loop.sh' '/fixture/loop.sh') --mount (Get-FixtureMount 'desktop/maintenance/acceptance-file.sh' '/fixture/acceptance.sh') --entrypoint sh $resticImage -ec 'tr -d "\r" </fixture/acceptance.sh >/tmp/acceptance.sh; exec timeout 300 sh /tmp/acceptance.sh'
     }
 } catch { Result 'Isolated restic scheduled backup and restore' FAIL 'Reviewed dependency or fixture unavailable.' }
 Result 'Continuous live polling cadence' UNKNOWN 'Compare fresh observations across at least one real ten-minute token and fifteen-minute database interval; accelerated fixtures exercise restarted worker cycles.'

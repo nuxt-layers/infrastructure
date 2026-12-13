@@ -3,6 +3,7 @@
 param([Parameter(Mandatory)][string]$ImageLock,[switch]$AcceptIngressTrustChange)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 foreach ($name in @('DOCKER_HOST','DOCKER_CONTEXT','COMPOSE_FILE','COMPOSE_PROFILES','COMPOSE_PROJECT_NAME','DESKTOP_SUPPORT_DIR','TRAEFIK_IMAGE','COREDNS_IMAGE','NGINX_IMAGE')) {
     if (Test-Path "Env:$name") { throw "Unset $name before provisioning." }
 }
@@ -11,9 +12,9 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\support'
 $lock = Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
 foreach ($name in @('TRAEFIK_IMAGE','COREDNS_IMAGE')) {
-    if ($lock[$name] -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw "Reviewed immutable image required: $name" }
+    Assert-DesktopRuntimeImage $lock[$name] $name
 }
-if ($lock.NGINX_IMAGE -and $lock.NGINX_IMAGE -notmatch '^nginx:1\.30\.9-alpine@sha256:[a-f0-9]{64}$') { throw 'Reviewed support image required.' }
+if ($lock.NGINX_IMAGE) { Assert-DesktopRuntimeImage $lock.NGINX_IMAGE 'NGINX_IMAGE' 'nginx:1.30.9-alpine' }
 if (-not (Test-Path $dir)) {
     $null = New-Item -ItemType Directory -Path $dir
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -39,5 +40,5 @@ foreach ($name in $expected.Keys) {
     if ($actual.Count -ne $expected[$name].Count -or ($actual.Count -and (Compare-Object $actual $expected[$name]))) { throw "Unexpected ports: $name" }
 }
 Remove-Variable config
-docker @compose up -d --wait --wait-timeout 120
+docker @compose up -d --pull never --wait --wait-timeout 120
 Write-Host 'Local ingress started; certificate and DNS protocol acceptance remains required.'

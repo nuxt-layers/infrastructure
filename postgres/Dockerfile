@@ -40,6 +40,8 @@ RUN git init /src/pgvector \
     && make -C /src/pgvector PG_CONFIG="${PG_CONFIG}" install
 
 RUN "$PG_CONFIG" --configure | grep -q -- '--with-icu' \
+    && cp /src/age/LICENSE /build-evidence/age.LICENSE \
+    && cp /src/age/NOTICE /build-evidence/age.NOTICE \
     && cp /src/pg_textsearch/LICENSE /build-evidence/pg_textsearch.LICENSE \
     && cp /src/pgvector/LICENSE /build-evidence/pgvector.LICENSE \
     && cp /src/pgmq/LICENSE /build-evidence/pgmq.LICENSE

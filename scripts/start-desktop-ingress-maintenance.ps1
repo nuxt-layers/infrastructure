@@ -3,13 +3,14 @@
 param()
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 $support=Join-Path $base 'support'
 $state=Join-Path $base 'operations/ingress-maintenance'
 $null=New-Item -ItemType Directory -Force -Path $state
 $image=Get-Content -LiteralPath (Join-Path $base 'operations/temporal-maintenance/image.txt') -Raw
-if ($image -notmatch '^mcr\.microsoft\.com/dotnet/sdk:10\.0@sha256:[a-f0-9]{64}$') { throw 'Reviewed installed PowerShell runtime required.' }
+Assert-DesktopRuntimeImage $image 'MAINTENANCE_IMAGE' 'mcr.microsoft.com/dotnet/sdk:10.0'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $mounts=@()
 foreach ($m in @(

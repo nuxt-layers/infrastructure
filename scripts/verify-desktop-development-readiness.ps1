@@ -3,6 +3,7 @@
 param([Parameter(Mandatory)][ValidateSet('Certificates','Capture','VerifyStopped','VerifyRestarted')][string]$Operation)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 $base=Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 $operations=Join-Path $base 'operations'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -134,7 +135,8 @@ if (Test-Path -LiteralPath $certificateRecord) { Remove-Item -LiteralPath $certi
 # Certificates: network-disabled Temporal staging and a separate internal
 # Traefik fixture network with no published ports or live provider mounts.
 $image=(Get-Content -LiteralPath (Join-Path $operations 'temporal-maintenance/image.txt') -Raw).Trim()
-if ($image -notmatch '^mcr\.microsoft\.com/dotnet/sdk:10\.0@sha256:[a-f0-9]{64}$' -or $lock.TRAEFIK_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw 'Reviewed installed images required.' }
+Assert-DesktopRuntimeImage $image 'MAINTENANCE_IMAGE' 'mcr.microsoft.com/dotnet/sdk:10.0'
+Assert-DesktopRuntimeImage $lock.TRAEFIK_IMAGE 'TRAEFIK_IMAGE'
 function Bind($Source,$Target,[switch]$Write) {
     $p=(Resolve-Path -LiteralPath $Source).Path
     if ($p -match '[,\r\n"]' -or ((Get-Item -LiteralPath $p -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe fixture mount.' }

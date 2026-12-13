@@ -8,10 +8,11 @@ param([Parameter(Mandatory)][string]$ImageLock,
       [ValidatePattern('^[a-f0-9]{8,64}$')][string]$Snapshot)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $lock = Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
 foreach ($key in @('RESTIC_IMAGE','DOCKER_CLI_IMAGE')) {
-    if ($lock[$key] -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw "Reviewed image required: $key" }
+    Assert-DesktopRuntimeImage $lock[$key] $key
 }
 $base = Join-Path $env:LOCALAPPDATA 'NuxtLayers'
 $dir = Join-Path $base 'development'
