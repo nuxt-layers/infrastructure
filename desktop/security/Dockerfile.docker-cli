@@ -17,19 +17,26 @@ RUN set -eu; \
     go version -m /out/docker-buildx > /out/evidence/buildx/modules.txt; \
     grep -E 'dep[[:space:]]+github.com/moby/go-archive[[:space:]]+v0[.]3[.]3[[:space:]]' /out/evidence/buildx/modules.txt; \
     cp go.mod go.sum LICENSE /out/evidence/buildx/
+# Build the released Compose module as a dependency of a separate build module.
+# A detached checkout reports a misleading v5.0.0 pseudoversion in Go build info.
+# Preserve upstream module requirements and exclusions; do not relabel the binary.
 RUN set -eu; \
     git init compose; \
-    git -C compose fetch --depth 1 https://github.com/docker/compose.git 60046ef6022f64924562cb01806aaee0353ea5a1; \
+    git -C compose fetch --depth 1 https://github.com/docker/compose.git refs/tags/v5.8.1; \
     git -C compose checkout --detach FETCH_HEAD; \
     test "$(git -C compose rev-parse HEAD)" = 60046ef6022f64924562cb01806aaee0353ea5a1; \
-    mkdir -p /out/evidence/compose; \
-    cd compose; \
-    go get golang.org/x/net@v0.62.0; \
+    mkdir -p /out/evidence/compose /src/compose-runtime; \
+    cp compose/go.mod compose/go.sum /src/compose-runtime/; \
+    cd /src/compose-runtime; \
+    go mod edit -module github.com/nuxt-layers/infrastructure/compose-runtime; \
+    go get github.com/docker/compose/v5/cmd@v5.8.1 golang.org/x/net@v0.62.0; \
     go mod download && go mod verify; \
-    go build -mod=readonly -trimpath -buildvcs=true -tags=e2e -ldflags='-w -X github.com/docker/compose/v5/internal.Version=v5.8.1' -o /out/docker-compose ./cmd; \
+    go build -mod=readonly -trimpath -buildvcs=false -tags=e2e -ldflags='-w -X github.com/docker/compose/v5/internal.Version=v5.8.1' -o /out/docker-compose github.com/docker/compose/v5/cmd; \
     go version -m /out/docker-compose > /out/evidence/compose/modules.txt; \
+    grep -E 'mod[[:space:]]+github.com/docker/compose/v5[[:space:]]+v5[.]8[.]1[[:space:]]' /out/evidence/compose/modules.txt; \
+    grep -E 'dep[[:space:]]+github.com/docker/cli[[:space:]]+v29[.]10[.]1[+]incompatible[[:space:]]' /out/evidence/compose/modules.txt; \
     grep -E 'dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]62[.]0[[:space:]]' /out/evidence/compose/modules.txt; \
-    cp go.mod go.sum LICENSE /out/evidence/compose/
+    cp go.mod go.sum /src/compose/LICENSE /out/evidence/compose/
 FROM ${PROVIDER_BASE}
 ARG RUNTIME_USER=0
 USER 0

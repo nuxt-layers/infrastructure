@@ -26,7 +26,7 @@ function Get-CloudflaredRawFinding {
         @($locations | Where-Object { $_.Groups[1].Value -cne $Decision.path }).Count -or
         -not $platform.Success -or -not $digest.Success -or
         -not $raw.Contains("local://$ImageId",[StringComparison]::Ordinal) -or
-        $raw -notmatch '(?m)^[ \t]*1 vulnerabilities? found in 1 packages?[ \t]*\r?$' -or
+        $raw -notmatch '(?m)^[ \t]*1 vulnerabilit(?:y|ies) found in 1 packages?[ \t]*\r?$' -or
         $raw -notmatch '(?m)^[ \t]*CRITICAL[ \t]+0[ \t]*\r?$' -or
         $raw -notmatch '(?m)^[ \t]*HIGH[ \t]+1[ \t]*\r?$') { return $null }
     return @{platform=$platform.Groups[1].Value;digestPrefix=$digest.Groups[1].Value}

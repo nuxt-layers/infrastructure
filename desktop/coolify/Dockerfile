@@ -1,7 +1,7 @@
 # Desktop-only derivative of the exact reviewed upstream image.
 ARG COOLIFY_BASE=scratch
 ARG NODE_IMAGE=scratch
-# Rebuild Git LFS 3.8.1 with the fixed network module; retain the Alpine package and its inventory.
+# Rebuild Git LFS 3.8.1 with fixed network and compression modules; retain the Alpine package and its inventory.
 ARG GO_IMAGE=golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34
 FROM ${GO_IMAGE} AS lfs
 ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOFLAGS=-mod=mod
@@ -12,12 +12,13 @@ RUN git init upstream \
     && test "$(git -C upstream rev-parse HEAD)" = a662a6dbfedf706cfa9fc7a5b7bcc7ba2e2c8a65 \
     && cp upstream/git-lfs.go main.go \
     && go mod init github.com/nuxt-layers/infrastructure/git-lfs-runtime \
-    && go get github.com/git-lfs/git-lfs/v3@v3.8.1 golang.org/x/net@v0.62.0 \
+    && go get github.com/git-lfs/git-lfs/v3@v3.8.1 golang.org/x/net@v0.62.0 github.com/klauspost/compress@v1.20.2 \
     && go mod tidy && go mod download && go mod verify \
     && mkdir -p /out \
     && go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w -X github.com/git-lfs/git-lfs/v3/config.GitCommit=v3.8.1-security' -o /out/git-lfs . \
     && go version -m /out/git-lfs > /out/modules.txt \
     && grep -E 'dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]62[.]0[[:space:]]' /out/modules.txt \
+    && grep -E 'dep[[:space:]]+github.com/klauspost/compress[[:space:]]+v1[.]20[.]2[[:space:]]' /out/modules.txt \
     && cp go.mod go.sum upstream/LICENSE.md /out/
 FROM ${NODE_IMAGE} AS node
 FROM ${COOLIFY_BASE}
