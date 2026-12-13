@@ -9,7 +9,7 @@
   "scope": {
     "host": "Windows PowerShell 7",
     "engineContext": "desktop-linux",
-    "networkPolicy": "loopback-only published endpoints; explicitly assigned Docker networks; no private persistence or control networks for consumers",
+    "networkPolicy": "loopback-only published endpoints; explicitly assigned Docker networks; no private persistence, control, object, mail or operator administration networks for consumers",
     "production": false,
     "ownerProvisioning": "explicit operator action only",
     "secretPolicy": "server-side scoped material only; no source control, client bundles or diagnostics",
@@ -160,7 +160,7 @@
       "host": {
         "hostname": "127.0.0.1",
         "port": 1025,
-        "inspectionUrl": "http://127.0.0.1:8025"
+        "inspectionUrl": "https://mailpit.development.test"
       },
       "container": {
         "hostname": "mailpit",
@@ -168,10 +168,12 @@
         "network": "nuxt-layers-development_application"
       },
       "requirements": [
-        "synthetic mail only; no real personal data or external relay"
+        "synthetic mail only; no real personal data or external relay",
+        "SMTP only on the application network; mail inspection restricted to authenticated infrastructure operators"
       ],
       "acceptance": [
-        "ML-01"
+        "ML-01",
+        "INF-ADMIN-01"
       ]
     },
     {
@@ -311,6 +313,34 @@
       "acceptance": [
         "UTC-01",
         "APP-03"
+      ]
+    },
+    {
+      "id": "operator-web-administration",
+      "provider": "Native and officially supported provider administration interfaces",
+      "kind": "host-control",
+      "host": {
+        "urls": {
+          "coolify": "http://127.0.0.1:8000",
+          "mailpit": "https://mailpit.development.test",
+          "pgadmin": "https://pgadmin.development.test",
+          "valkeyAdmin": "https://valkey-admin.development.test",
+          "traefik": "https://traefik.development.test/dashboard/",
+          "seaweedAdmin": "https://seaweed-admin.development.test",
+          "seaweedFiler": "https://seaweed-filer.development.test",
+          "seaweedMaster": "https://seaweed-master.development.test",
+          "seaweedVolume": "https://seaweed-volume.development.test/ui/index.html",
+          "temporal": "https://temporal-ui.development.test"
+        }
+      },
+      "requirements": [
+        "Domain 1 only; separate operator authentication and provider identities",
+        "local HTTPS with explicit CA trust except existing loopback Coolify onboarding",
+        "no direct application network access to raw object, mail inspection or administration APIs",
+        "Temporal Web UI uses a dedicated read-only system operator identity; consumer JWTs remain namespace scoped"
+      ],
+      "acceptance": [
+        "INF-ADMIN-01"
       ]
     }
   ],

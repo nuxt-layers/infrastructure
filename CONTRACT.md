@@ -4,7 +4,7 @@ Infrastructure is the host build and operational specification, not a Nuxt capab
 
 ## Desktop operator web interfaces
 
-The development-only operator administration profile uses the existing trusted local ingress hostname. pgAdmin: `https://ingress.development.test:8444`; Valkey Admin: `https://ingress.development.test:8445`; Traefik Dashboard: `https://ingress.development.test:8446/dashboard/`. These are Domain 1 interfaces, not consumer dependencies. See [operator administration](docs/DESKTOP-ADMINISTRATION.md). Temporal and SeaweedFS browser administration remain unprovisioned pending secure integration; the approved requirement is not yet complete.
+The assessed Desktop development profile provisions all ten approved provider interfaces: Coolify, Mailpit, pgAdmin, Valkey Admin, Traefik Dashboard, SeaweedFS Admin/Filer/Master/Volume and Temporal Web UI. See [operator administration](docs/DESKTOP-ADMINISTRATION.md) for the exact local browser addresses, credentials and acceptance procedure. These are Domain 1 interfaces, not consumer dependencies. The S3 and SMTP consumer endpoints are unchanged; raw storage and mail-inspection APIs are isolated from application networks. Temporal's browser identity is read-only; consumer identities remain namespace-scoped. No operational or production acceptance follows from configuration alone.
 
 ## Docker Desktop local connections
 
@@ -13,7 +13,7 @@ The development-only operator administration profile uses the existing trusted l
 | Application PostgreSQL | 127.0.0.1:5432 / nuxt_layers | Separate owner migration, runtime and diagnostic JSON files (schema in desktop/contracts); never bootstrap credentials |
 | Temporal | 127.0.0.1:7233 | H2 mutual TLS and signed namespace-scoped JWTs when configured via start-development -ImageLock; new-desktop-temporal-consumer.ps1 and temporal-consumer.schema.json. Legacy H1 is synthetic-only. |
 | S3 | http://127.0.0.1:8333 | Scoped bucket connection via new-desktop-object-owner.ps1 and object-owner.schema.json; operator credential is never a runtime consumer credential |
-| SMTP / mail inspection | 127.0.0.1:1025 / http://127.0.0.1:8025 | Synthetic mail only; no external relay or real personal data |
+| SMTP / mail inspection | 127.0.0.1:1025 / https://mailpit.development.test | Synthetic mail only; no external relay or real personal data |
 | Ingress | https://ingress.development.test:443 | Explicit local CA trust, exact synthetic registry and revisioned operator route configuration; desired state is not applied Site Hosting evidence |
 | DNS | 127.0.0.1:15353 TCP/UDP | Synthetic development.test zone; explicit resolver |
 | Coolify | http://127.0.0.1:8000 | Local authorised workstation infrastructure operators only; never application credentials |

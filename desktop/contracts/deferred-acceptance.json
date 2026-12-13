@@ -28,6 +28,14 @@
       "state": "required-before-milestone"
     },
     {
+      "id": "INF-ADMIN-01",
+      "milestone": "infrastructure-development",
+      "owner": "Infrastructure",
+      "criterion": "All ten approved operator interfaces are available to authorised local operators only; provider permissions, TLS, no application-network bypass, live protocol operations, credential renewal, and persistent restart continuity are demonstrated. Temporal operator access is read-only; ordinary consumer namespace permissions remain unchanged.",
+      "procedure": "verify-desktop-administration.ps1; verify-desktop-development-readiness.ps1 Capture/VerifyStopped/VerifyRestarted; actual provider sign-in and denial procedures in DESKTOP-ADMINISTRATION.md",
+      "state": "required-before-milestone"
+    },
+    {
       "id": "DB-01",
       "milestone": "artefact-integration",
       "owner": "Each database-owning artefact",

@@ -12,6 +12,9 @@ function Get-DesktopPatchedProviders {
         NGINX_IMAGE='alpine'
         AWS_CLI_IMAGE='amazon'
         MAINTENANCE_IMAGE='powershell'
+        PGADMIN_IMAGE='alpine'
+        TEMPORAL_UI_IMAGE='alpine'
+        VALKEY_ADMIN_IMAGE='debian'
     }
 }
 function Assert-DesktopRuntimeImage {
@@ -32,7 +35,14 @@ function Assert-DesktopRuntimeImage {
 function Ensure-DesktopRuntimeImage {
     param([string]$Reference,[string]$Role,[string]$LegacyPrefix)
     Assert-DesktopRuntimeImage $Reference $Role $LegacyPrefix
-    if ($Reference -notmatch '^sha256:') { docker pull $Reference | Out-Null }
+    if ($Reference -notmatch '^sha256:') {
+        $present=$false
+        try {
+            $id=(docker image inspect --format '{{.Id}}' $Reference 2>$null | Out-String).Trim()
+            $present=$LASTEXITCODE -eq 0 -and $id -match '^sha256:[a-f0-9]{64}$'
+        } catch { $present=$false }
+        if (-not $present) { docker pull $Reference | Out-Null }
+    }
 }
 
 # Verify that the runtime lock replaces only the explicitly reviewed provider roles.

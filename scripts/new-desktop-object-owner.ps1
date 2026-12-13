@@ -11,6 +11,9 @@ $lock = Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
 Ensure-DesktopRuntimeImage $lock.AWS_CLI_IMAGE 'AWS_CLI_IMAGE'
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+. (Join-Path $PSScriptRoot 'desktop-object-security.ps1')
+$objectOverlay=@(Get-DesktopObjectSecurityOverlay $dir $root)
+if ($lock.PGADMIN_IMAGE -and -not $objectOverlay.Count) { throw 'Required private object profile is missing.' }
 . (Join-Path $PSScriptRoot 'desktop-object-guard.ps1')
 $shared=Enter-DesktopObjectGuard $dir
 try {
@@ -50,9 +53,6 @@ try {
     $tmp = "$path.next"
     $config | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $tmp -Encoding utf8
     [IO.File]::Move($tmp,$path,$true)
-    . (Join-Path $PSScriptRoot 'desktop-object-security.ps1')
-    $objectOverlay=@(Get-DesktopObjectSecurityOverlay $dir $root)
-    if ($lock.PGADMIN_IMAGE -and -not $objectOverlay.Count) { throw 'Required private object profile is missing.' }
     $compose=@('compose','--project-name','nuxt-layers-development','--env-file',(Join-Path $dir 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml'))+$objectOverlay
     docker @compose up -d --pull never --no-build --no-deps --force-recreate seaweedfs
     $scoped = Join-Path $target 'credentials'

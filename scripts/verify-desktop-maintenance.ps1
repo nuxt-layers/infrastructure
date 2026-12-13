@@ -71,8 +71,8 @@ try {
     $status=Get-Content -LiteralPath (Join-Path $operations 'temporal-maintenance/status.json') -Raw | ConvertFrom-Json
     if (-not (Fresh $status 30) -or $status.state -ne 'observed' -or $status.failed -ne 0) { throw 'Token worker stale or degraded.' }
     Result 'Live token worker heartbeat and confinement' PASS 'Fresh successful observation; network disabled; no Docker socket.'
-    if ($status.refreshed -gt 0) { Result 'Live consumer renewal report' PASS "Worker reported $($status.refreshed) refreshed credential(s); server authorisation still separate." }
-    else { Result 'Live consumer renewal report' UNKNOWN 'No consumer renewal observed (refreshed=0).' }
+    if ($status.refreshed -gt 0) { Result 'Live credential renewal report' PASS "Worker reported $($status.refreshed) refreshed credential(s); consumer and operator server authorisation remain separate." }
+    else { Result 'Live credential renewal report' UNKNOWN 'No credential renewal observed (refreshed=0).' }
 } catch { Result 'Live token worker heartbeat and confinement' FAIL 'Worker missing, stale, degraded or confinement mismatch.' }
 try {
     $certs=@((& (Join-Path $PSScriptRoot 'get-desktop-credential-health.ps1')) | ConvertFrom-Json)
