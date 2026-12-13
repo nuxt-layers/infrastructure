@@ -12,5 +12,7 @@
   "JENA_SHA512": "828ac4bc3b377eacbadd888de5558039688a28eb5357fc741c2eb833582447f53455f75857bd1c832114c9d58beb671d581bad84ea5f0f31d3aff74fe805f0ce",
   "SEAWEFS_IMAGE": "chrislusf/seaweedfs:4.57",
   "MAILPIT_IMAGE": "axllent/mailpit:v1.35.1",
-  "TEMPORAL_SERVER_IMAGE": "temporalio/server:1.32.3"
+  "TEMPORAL_SERVER_IMAGE": "temporalio/server:1.32.3",
+  "NGINX_IMAGE": "nginx:1.30.9-alpine",
+  "MAINTENANCE_IMAGE": "mcr.microsoft.com/dotnet/sdk:10.0"
 }

@@ -70,6 +70,7 @@ if (Test-Path -LiteralPath $escrow) {
 }
 $external=Join-Path $base 'development/backrest/repositories.env'
 if (Test-Path -LiteralPath $external) {
+    if (-not (Test-Path -LiteralPath $escrow)) { throw 'External database repositories require separately retained and verified recovery keys before retirement.' }
     foreach ($line in Get-Content -LiteralPath $external) {
         if ($line -notmatch "^DESKTOP_(APP|TEMPORAL)_BACKUP_DIR='([^']+)'$") { throw 'Unexpected external repository configuration.' }
         $protected+=$Matches[2]

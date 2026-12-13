@@ -13,6 +13,10 @@ $lockPath=Join-Path $state 'image.txt'
 # Microsoft provides PowerShell in its official .NET SDK image. Resolve
 # the reviewed local-development stream once; never silently advance it.
 $source='mcr.microsoft.com/dotnet/sdk:10.0'
+$maintenance=Get-Content -LiteralPath (Join-Path $base 'operations/maintenance.json') -Raw | ConvertFrom-Json
+$reviewed=Get-Content -LiteralPath $maintenance.imageLock -Raw | ConvertFrom-Json
+if ($reviewed.MAINTENANCE_IMAGE -and $reviewed.MAINTENANCE_IMAGE -notmatch '^mcr\.microsoft\.com/dotnet/sdk:10\.0@sha256:[a-f0-9]{64}$') { throw 'Invalid reviewed maintenance image.' }
+if ($reviewed.MAINTENANCE_IMAGE -and -not (Test-Path -LiteralPath $lockPath)) { Set-Content -LiteralPath $lockPath -Value $reviewed.MAINTENANCE_IMAGE -NoNewline }
 if (-not (Test-Path -LiteralPath $lockPath)) {
     $description=docker buildx imagetools inspect $source | Out-String
     $match=[regex]::Match($description,'(?m)^Digest:\s+(sha256:[a-f0-9]{64})\s*$')
@@ -20,6 +24,7 @@ if (-not (Test-Path -LiteralPath $lockPath)) {
     Set-Content -LiteralPath $lockPath -Value "$source@$($match.Groups[1].Value)" -NoNewline
 }
 $image=Get-Content -LiteralPath $lockPath -Raw
+if ($reviewed.MAINTENANCE_IMAGE -and $image -ne $reviewed.MAINTENANCE_IMAGE) { throw 'Maintenance runtime differs from installed lock; explicit upgrade required.' }
 if ($image -notmatch '^mcr\.microsoft\.com/dotnet/sdk:10\.0@sha256:[a-f0-9]{64}$') { throw 'Invalid maintenance image lock.' }
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $name='nuxt-layers-desktop-temporal-maintenance'

@@ -38,7 +38,7 @@ function Assert-CleanDesktopInfrastructure {
     foreach ($name in @('development','management','support','ontology','operations')) {
         if (Test-Path -LiteralPath (Join-Path $base $name)) { throw "Existing installation state: $name. Use explicit retirement or existing-install reconciliation." }
     }
-    foreach ($project in Get-DesktopLifecycleProjects) {
+    foreach ($project in (Get-DesktopLifecycleProjects)) {
         $filter="label=com.docker.compose.project=$project"
         if (@(docker ps -aq --filter $filter).Count -or @(docker volume ls -q --filter $filter).Count -or @(docker network ls -q --filter $filter).Count) { throw "Existing $project resources; do not install over them." }
     }

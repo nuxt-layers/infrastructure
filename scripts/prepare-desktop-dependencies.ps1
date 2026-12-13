@@ -20,7 +20,7 @@ try {
     if (-not (Test-Path -LiteralPath $archive)) {
         $tmp = "$archive.partial"
         try {
-            Invoke-WebRequest -Uri 'https://downloads.apache.org/jena/binaries/apache-jena-6.3.0.tar.gz' -OutFile $tmp
+            Invoke-WebRequest -Uri 'https://archive.apache.org/dist/jena/binaries/apache-jena-6.3.0.tar.gz' -OutFile $tmp
             if ((Get-FileHash -LiteralPath $tmp -Algorithm SHA512).Hash -ne $reviewed.JENA_SHA512) { throw 'Jena archive checksum mismatch.' }
             [IO.File]::Move($tmp,$archive)
         } finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force } }

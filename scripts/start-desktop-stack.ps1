@@ -41,7 +41,7 @@ if (($FileSourceDirectory -or $FileRepositoryDirectory -or $FilePasswordFile) -a
 if ((Test-Path (Join-Path $backup 'enabled')) -and -not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
     & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -RecoveryKeyDirectory $RecoveryKeyDirectory -PreparedDatabaseImages $PreparedDatabaseImages -AcceptDatabaseRestart
 }
-& (Join-Path $PSScriptRoot 'start-development.ps1') -AcceptLocalResidualRisk -ImageLock $lockPath
+& (Join-Path $PSScriptRoot 'start-development.ps1') -AcceptLocalResidualRisk -ImageLock $lockPath -PreparedDatabaseImages $PreparedDatabaseImages
 if (-not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
     & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -RecoveryKeyDirectory $RecoveryKeyDirectory -PreparedDatabaseImages $PreparedDatabaseImages -AcceptDatabaseRestart
 }

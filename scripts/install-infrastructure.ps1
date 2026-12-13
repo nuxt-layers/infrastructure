@@ -38,7 +38,7 @@ try {
     if ($Stage -eq 'Prepare') {
         $deps=& (Join-Path $PSScriptRoot 'prepare-desktop-dependencies.ps1')
         $lock=Get-Content -Raw -LiteralPath $deps.ImageLock | ConvertFrom-Json -AsHashtable
-        foreach ($key in @('TEMPORAL_SERVER_IMAGE','TEMPORAL_ADMIN_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','RESTIC_IMAGE','DOCKER_CLI_IMAGE')) {
+        foreach ($key in @('TEMPORAL_SERVER_IMAGE','TEMPORAL_ADMIN_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','RESTIC_IMAGE','DOCKER_CLI_IMAGE','NGINX_IMAGE','MAINTENANCE_IMAGE')) {
             if ($lock[$key] -notmatch '@sha256:[a-f0-9]{64}$') { throw "Reviewed digest required: $key" }
         }
         if (Test-Path -LiteralPath $planPath) {
@@ -48,6 +48,9 @@ try {
             Write-Host "Prepared candidate already available: $planPath"
             $existing | ConvertTo-Json -Depth 6
             return
+        }
+        foreach ($name in $lock.Keys) {
+            if ($name -like '*_IMAGE') { docker pull $lock[$name] | Out-Host }
         }
         # Unique candidate tags; do not retag an active installation.
         docker build -t $candidateBase (Join-Path $root 'postgres') | Out-Host

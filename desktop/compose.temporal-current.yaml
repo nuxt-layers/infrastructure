@@ -1,6 +1,8 @@
 # Fresh-install server profile; apply after the authenticated Desktop overlay.
 # 1.32+ uses the embedded Sprig configuration, not dockerize or auto-setup.
 services:
+  jwks:
+    image: ${NGINX_IMAGE:?Reviewed JWKS image required}
   temporal:
     image: ${TEMPORAL_SERVER_IMAGE:?Reviewed Temporal server digest required}
     entrypoint: ["/bin/sh", "-ec"]

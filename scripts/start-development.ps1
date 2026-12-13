@@ -1,7 +1,7 @@
 #Requires -Version 7
 #Requires -RunAsAdministrator
 [CmdletBinding()]
-param([switch]$AcceptLocalResidualRisk,[string]$ImageLock)
+param([switch]$AcceptLocalResidualRisk,[string]$ImageLock,[System.Collections.IDictionary]$PreparedDatabaseImages)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 & (Join-Path $PSScriptRoot 'setup-local-windows.ps1')
@@ -28,6 +28,8 @@ if (-not (Test-Path $dir)) {
         foreach ($key in @('TEMPORAL_SERVER_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE')) {
             if ($selected[$key] -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw "Reviewed image required: $key" }
         }
+        if ($selected.NGINX_IMAGE -notmatch '^nginx:1\.30\.9-alpine@sha256:[a-f0-9]{64}$') { throw 'Reviewed JWKS image required.' }
+        if (-not $PreparedDatabaseImages -or (docker image inspect nuxt-layers/postgres-extended:pg18-dev --format '{{.Id}}').Trim() -ne $PreparedDatabaseImages.application) { throw 'Fresh current profile requires the prepared application image; use install-infrastructure.ps1.' }
         if ($selected.TEMPORAL_SERVER_IMAGE -notmatch '^temporalio/server:1\.32\.3@sha256:[a-f0-9]{64}$' -or $selected.TEMPORAL_ADMIN_IMAGE -notmatch '^temporalio/admin-tools:1\.32\.3@sha256:[a-f0-9]{64}$') { throw 'Unsupported fresh Temporal schema selection.' }
     }
     $null = New-Item -ItemType Directory -Path $dir
@@ -43,7 +45,7 @@ if (-not (Test-Path $dir)) {
     if ($selected -and $selected.TEMPORAL_SERVER_IMAGE) {
         $seaweed=$selected.SEAWEFS_IMAGE
         $mailpit=$selected.MAILPIT_IMAGE
-        Set-Content -LiteralPath (Join-Path $dir 'temporal-current.env') -Value "TEMPORAL_SERVER_IMAGE=$($selected.TEMPORAL_SERVER_IMAGE)" -Encoding utf8
+        Set-Content -LiteralPath (Join-Path $dir 'temporal-current.env') -Value @("TEMPORAL_SERVER_IMAGE=$($selected.TEMPORAL_SERVER_IMAGE)","NGINX_IMAGE=$($selected.NGINX_IMAGE)") -Encoding utf8
     }
     @("LOCAL_CONFIG_DIR='$($dir.Replace('\','/'))'","SEAWEFS_IMAGE=$seaweed","MAILPIT_IMAGE=$mailpit","H1_MIGRATION=$(New-Secret)","H1_EXECUTION=$(New-Secret)","H1_VISIBILITY=$(New-Secret)") | Set-Content -LiteralPath (Join-Path $dir 'development.env') -Encoding utf8
 }
@@ -70,7 +72,7 @@ if (-not $ImageLock -and (Test-Path (Join-Path $dir 'temporal-security')) -and -
 $current=Get-DesktopTemporalProfile $dir
 if ($selected -and [bool]$selected.TEMPORAL_SERVER_IMAGE -ne [bool]$current) { throw 'Temporal profile differs from existing installation; explicit migration required.' }
 if ($current -and $selected) {
-    if ($current.image -ne $selected.TEMPORAL_SERVER_IMAGE) { throw 'Installed server image differs from reviewed lock.' }
+    if ($current.image -ne $selected.TEMPORAL_SERVER_IMAGE -or $current.nginx -ne $selected.NGINX_IMAGE) { throw 'Installed server image differs from reviewed lock.' }
     foreach ($key in @('SEAWEFS_IMAGE','MAILPIT_IMAGE')) {
         if ("$key=$($selected[$key])" -cnotin @(Get-Content -LiteralPath (Join-Path $dir 'development.env'))) { throw 'Provider image differs from installed profile.' }
     }

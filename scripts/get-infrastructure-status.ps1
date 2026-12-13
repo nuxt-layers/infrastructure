@@ -27,7 +27,7 @@ if ($configuration) {
     } catch {}
 }
 $state='unverified'
-if (-not $inventory.containers.Count) { $state='not-provisioned' }
+if (-not @($inventory.containers | Where-Object { $_.project -in (Get-DesktopLifecycleProjects) }).Count) { $state='not-provisioned' }
 elseif ($inventory.upgradePending -or @($services | Where-Object state -in @('missing','unavailable','degraded','unknown')).Count) { $state='degraded-or-incomplete' }
 [ordered]@{
     schemaVersion=1;environment='docker-desktop-development';observedAt=[datetimeoffset]::UtcNow.ToString('o')
