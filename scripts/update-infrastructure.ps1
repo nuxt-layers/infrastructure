@@ -36,6 +36,20 @@ if ($Stage -eq 'Inventory') {
         $c=(docker inspect --format '{"id":{{json .Id}},"name":{{json .Name}},"project":{{json (index .Config.Labels "com.docker.compose.project")}},"service":{{json (index .Config.Labels "com.docker.compose.service")}},"image":{{json .Config.Image}},"imageId":{{json .Image}},"state":{{json .State.Status}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}},"ports":{{json .HostConfig.PortBindings}},"restart":{{json .HostConfig.RestartPolicy.Name}}}' $id | Out-String) | ConvertFrom-Json
         if ($c.project -in $projects -or $c.name -eq '/nuxt-layers-utc-witness') { $c }
     })
+    foreach ($c in $containers) {
+        if ($c.state -ne 'running') { continue }
+        $probe=$null
+        if ($c.service -in @('postgres','postgres-app','postgres-temporal')) { $probe=@('postgres','--version') }
+        elseif ($c.service -eq 'redis') { $probe=@('redis-server','--version') }
+        elseif ($c.service -eq 'temporal') { $probe=@('temporal-server','--version') }
+        elseif ($c.service -eq 'proxy') { $probe=@('traefik','version') }
+        elseif ($c.service -eq 'dns') { $probe=@('coredns','-version') }
+        if ($probe) {
+            $version='unknown'
+            try { $version=(docker exec $c.id @probe 2>$null | Out-String).Trim() } catch {}
+            $c | Add-Member -NotePropertyName runtimeVersion -NotePropertyValue $version
+        }
+    }
     $app=$null
     try {
         $id=LiveContainer
@@ -154,7 +168,7 @@ try {
         docker build -t $candidateBase (Join-Path $root 'postgres')
         docker build --build-arg "POSTGRES_BASE=$candidateBase" --build-arg "PGBACKREST_VERSION=$package" -t $candidateApp (Join-Path $root 'desktop/backup')
         $candidateId=ImageId $candidateApp
-        $server=(docker run --rm --network none --entrypoint postgres $candidateId --version | Out-String).Trim()
+        $server=(docker run --rm --pull never --network none --entrypoint postgres $candidateId --version | Out-String).Trim()
         if ($server -notmatch '^postgres \(PostgreSQL\) 18\.7(?:\s|$)') { throw 'Unexpected candidate server version.' }
         SaveState ([ordered]@{stage='prepared';revision=$revision;source=$source;candidateBase=(ImageId $candidateBase);candidateApp=$candidateId;package=$package;preparedAt=[datetime]::UtcNow.ToString('o')})
         Write-Host "Prepared candidate $candidateId. No live services changed. Review build and package evidence before rehearsal."
@@ -206,6 +220,9 @@ try {
         if (Test-Path (Join-Path $dir 'temporal-security/enabled')) { $compose+=@('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml')) }
         $rendered=(docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
         $svc=$rendered.services['postgres-app']
+        $runtime=Get-Content -Raw -LiteralPath (Join-Path $root 'hosting/application-runtime.json') | ConvertFrom-Json -AsHashtable
+        $expectedCommand=@($runtime.command)+@($runtime.archiveCommand)
+        if (($svc.command | ConvertTo-Json -Compress) -ne ($expectedCommand | ConvertTo-Json -Compress) -or $svc.restart -ne $runtime.restart -or @($svc.networks.Keys).Count -ne 1 -or -not $svc.networks.Contains('application')) { throw 'Application DB runtime or network differs from shared profile.' }
         $vol=@($svc.volumes | Where-Object target -eq '/var/lib/postgresql')
         $repoMount=@($svc.volumes | Where-Object target -eq '/backup')
         $secret=@($svc.volumes | Where-Object target -eq '/run/secrets/backrest_password')
@@ -238,5 +255,14 @@ try {
         SaveState $state
         Remove-Item -LiteralPath $pending
         Write-Host 'Application database candidate applied. Owner functional, security, recovery and integration acceptance remain required before resuming consumers.'
+    } catch {
+        if (Test-Path -LiteralPath $pending) {
+            Write-Warning 'Application update interrupted; keeping consumers stopped. Attempting to stop only the application database.'
+            try {
+                $ids=@(docker ps -q --filter "label=com.docker.compose.project=$project" --filter 'label=com.docker.compose.service=postgres-app')
+                if ($ids.Count -eq 1) { docker stop $ids[0] | Out-Null }
+            } catch { Write-Warning 'Could not stop application database; operator isolation required.' }
+        }
+        throw
     } finally { $backupGuard.Dispose() }
 } finally { $guard.Dispose() }

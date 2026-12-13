@@ -2,13 +2,12 @@
 services:
   postgres-app:
     image: ${APP_POSTGRES_IMAGE:?Reviewed immutable application database image required}
-    extends:
-      file: compose.application-runtime.yaml
-      service: application-postgresql-runtime
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${APP_POSTGRES_BOOTSTRAP_USER:?Required}
       POSTGRES_PASSWORD_FILE: /run/secrets/app_bootstrap
       POSTGRES_DB: ${APP_POSTGRES_DB:?Required}
+    command: ["postgres","-c","shared_preload_libraries=pg_textsearch,pg_cron","-c","cron.database_name=postgres","-c","cron.use_background_workers=on"]
     secrets: [app_bootstrap]
     volumes: [app_data:/var/lib/postgresql]
     networks: [app_db]

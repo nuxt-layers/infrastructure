@@ -1,5 +1,7 @@
 // Inspect rendered Compose JSON supplied on stdin; never print secrets.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const runtime=JSON.parse(readFileSync(new URL('./application-runtime.json',import.meta.url),'utf8'));
 let input='';
 for await(const chunk of process.stdin){input+=chunk;if(input.length>2_000_000)throw Error('Config too large');}
 const c=JSON.parse(input);
@@ -14,5 +16,18 @@ for(const [name,s] of Object.entries(c.services)){
   assert.ok(Object.keys(s.networks??{}).length,'Network missing: '+name);
   for(const v of s.volumes??[])assert.ok(v.type==='volume'&&!String(v.target).includes('docker.sock'),'Only named storage permitted: '+name);
   for(const k of Object.keys(s.environment??{}))if(/PASSWORD|SECRET|TOKEN|PRIVATE_KEY/i.test(k))assert.ok(k.endsWith('_FILE')&&String(s.environment[k]).startsWith('/run/secrets/'),'Inline secret prohibited: '+name+'/'+k);
+}
+const app=c.services[runtime.service];
+if(app){
+  assert.equal(app.restart,runtime.restart,'Unexpected application DB restart policy');
+  const archived=app.command?.includes('archive_mode=on');
+  assert.deepEqual(app.command,archived?[...runtime.command,...runtime.archiveCommand]:runtime.command,'Application DB runtime differs from shared profile');
+  assert.ok(app.volumes?.some(v=>v.type==='volume'&&v.target===runtime.dataMount&&!v.read_only),'Application data volume required');
+  if(archived){
+    const backup=app.volumes?.filter(v=>v.target===runtime.backupMount)??[];
+    assert.equal(backup.length,1,'One backup repository required');
+    assert.ok(backup[0].type==='volume'&&!backup[0].read_only&&c.volumes?.[backup[0].source]?.external===true,'External backup repository required');
+    assert.ok(app.secrets?.some(s=>s.target==='backrest_password'),'Protected backup cipher secret required');
+  }
 }
 console.log('PASS: rendered private infrastructure manifest policy (static only)');

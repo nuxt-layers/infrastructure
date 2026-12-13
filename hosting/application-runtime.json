@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "service": "postgres-app",
+  "restart": "unless-stopped",
+  "command": [
+    "postgres",
+    "-c",
+    "shared_preload_libraries=pg_textsearch,pg_cron",
+    "-c",
+    "cron.database_name=postgres",
+    "-c",
+    "cron.use_background_workers=on"
+  ],
+  "archiveCommand": [
+    "-c",
+    "archive_mode=on",
+    "-c",
+    "archive_command=pgbackrest-local archive-push %p",
+    "-c",
+    "archive_timeout=60s"
+  ],
+  "dataMount": "/var/lib/postgresql",
+  "backupMount": "/backup"
+}

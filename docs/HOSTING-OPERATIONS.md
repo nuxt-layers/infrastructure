@@ -60,3 +60,7 @@ Deployment gate: do not create public domains, tunnels, public ACME, webhooks or
 ## Production email transport
 
 Use the approved Zoho CPaaS transactional SMTP reference route only after [email provider activation and acceptance](EMAIL-PROVIDERS.md). No production Mailpit, internet-facing mail server, paid service or live credential is provisioned by the current hosting candidate.
+
+## Application database archive profile (inactive)
+
+The standalone production manifest and optional `hosting/compose.production.backup.yaml` use the same runtime policy as Desktop (`hosting/application-runtime.json`). Before production acceptance, supply the reviewed digest-qualified application pgBackRest derivative, an existing independent backup repository volume, separate cipher secret and the approved database operator role. Verify actual file-secret ownership and access by the PostgreSQL runtime UID (Compose bind-file secret mode/UID options do not establish this), no host/public access, repository encryption and independent custody. Render both files together using the existing private config checker, initialise the stanza and establish separately approved scheduling, retention, archive, backup and recovery evidence. No production backup schedule, volume, secret or activation is implied by the overlay. The base manifest remains available for review but is not a complete production installation.

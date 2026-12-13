@@ -1,0 +1,20 @@
+# Inactive production archive profile. Use with compose.production.yaml.
+# Requires a reviewed application pgBackRest derivative and independent repository.
+services:
+  postgres-app:
+    image: ${APP_POSTGRES_BACKREST_IMAGE:?Reviewed immutable application backup image required}
+    command: ["postgres", "-c", "shared_preload_libraries=pg_textsearch,pg_cron", "-c", "cron.database_name=postgres", "-c", "cron.use_background_workers=on", "-c", "archive_mode=on", "-c", "archive_command=pgbackrest-local archive-push %p", "-c", "archive_timeout=60s"]
+    environment:
+      PGBACKREST_PG1_USER: ${APP_POSTGRES_BOOTSTRAP_USER:?Required}
+    secrets:
+      - source: app_backrest_password
+        target: backrest_password
+    volumes:
+      - app_backup:/backup
+volumes:
+  app_backup:
+    external: true
+    name: ${APP_DB_BACKUP_VOLUME:?Reviewed independent backup repository volume required}
+secrets:
+  app_backrest_password:
+    file: ${APP_DB_BACKUP_SECRET_FILE:?Protected independent backup cipher secret required}
