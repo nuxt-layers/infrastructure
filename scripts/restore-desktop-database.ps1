@@ -3,33 +3,50 @@
 param([Parameter(Mandatory)][ValidateSet('Application','Temporal')][string]$Scope,
       [Parameter(Mandatory)][ValidatePattern('^[a-z][a-z0-9-]{2,30}$')][string]$RestoreId,
       [ValidatePattern('^[0-9]{8}-[0-9]{6}F(?:_[0-9]{8}-[0-9]{6}[DI])?$')][string]$BackupSet,
-      [ValidatePattern('^sha256:[0-9a-f]{64}$')][string]$ImageId)
+      [ValidatePattern('^sha256:[0-9a-f]{64}$')][string]$ImageId,
+      [string]$RecoveryRepository,[string]$RecoveryPasswordFile)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
-if (-not (Test-Path (Join-Path $dir 'backrest/enabled'))) { throw 'Backup is not enabled.' }
+. (Join-Path $PSScriptRoot 'infrastructure-lifecycle.ps1')
 . (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
-Assert-NoLegacyDesktopProfile $dir
-$guard = [IO.File]::Open((Join-Path $dir 'backrest.lock'),'OpenOrCreate','ReadWrite','None')
+$external=[bool]($RecoveryRepository -or $RecoveryPasswordFile)
+if ($external) {
+    if (-not ($RecoveryRepository -and $RecoveryPasswordFile -and $ImageId -and $BackupSet)) { throw 'External restore requires exact repository, separate key, reviewed image and backup set.' }
+    $repository=Resolve-IndependentInfrastructureDirectory $RecoveryRepository (Get-DesktopInfrastructureRoot)
+    $secret=(Resolve-Path -LiteralPath $RecoveryPasswordFile).Path
+    $keyParent=Resolve-IndependentInfrastructureDirectory (Split-Path -Parent $secret) (Get-DesktopInfrastructureRoot)
+    if (-not (Test-Path -LiteralPath $secret -PathType Leaf) -or ((Get-Item -LiteralPath $secret -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or (Test-InfrastructurePathWithin $secret $repository) -or (Test-InfrastructurePathWithin $repository $keyParent)) { throw 'Separate protected recovery key required.' }
+    $recoveryGuard=Join-Path (Get-DesktopInfrastructureRoot) 'dependencies'
+    New-Item -ItemType Directory -Force -Path $recoveryGuard | Out-Null
+    $guard=[IO.File]::Open((Join-Path $recoveryGuard 'external-restore.lock'),'OpenOrCreate','ReadWrite','None')
+} else {
+    if (-not (Test-Path (Join-Path $dir 'backrest/enabled'))) { throw 'Backup is not enabled.' }
+    Assert-NoLegacyDesktopProfile $dir
+    $guard=[IO.File]::Open((Join-Path $dir 'backrest.lock'),'OpenOrCreate','ReadWrite','None')
+}
 try {
     $kind = if ($Scope -eq 'Application') { 'app' } else { 'temporal' }
     $user = if ($Scope -eq 'Application') { 'nuxt_bootstrap' } else { 'temporal_bootstrap' }
     $image = "nuxt-layers/desktop-$kind-backrest:local"
     if ($ImageId) {
-        if ($Scope -ne 'Application' -or (docker image inspect --format '{{.Id}}' $ImageId).Trim() -ne $ImageId) { throw 'Reviewed local application restore image required.' }
+        if ((docker image inspect --format '{{.Id}}' $ImageId).Trim() -ne $ImageId) { throw 'Reviewed local restore image required.' }
         $image=$ImageId
     }
     $repo = "nuxt-layers-development_${kind}_backup"
     $target = "nl-restore-$kind-$RestoreId"
-    $secret = Join-Path $dir "backrest/$kind-password"
-    if (-not (Test-Path -LiteralPath $secret -PathType Leaf)) { throw 'Backup credentials unavailable.' }
-    $repositories = Get-DesktopBackupRepositories $dir
-    if ($repositories) {
-        $repositoryMount = "type=bind,src=$($repositories[$kind]),dst=/backup,readonly"
+    if ($external) {
+        $repositoryMount="type=bind,src=$repository,dst=/backup,readonly"
     } else {
-        docker volume inspect $repo --format '{{.Name}}' | Out-Null
-        $repositoryMount = "type=volume,src=$repo,dst=/backup,readonly"
+        $secret=Join-Path $dir "backrest/$kind-password"
+        if (-not (Test-Path -LiteralPath $secret -PathType Leaf)) { throw 'Backup credentials unavailable.' }
+        $repositories=Get-DesktopBackupRepositories $dir
+        if ($repositories) { $repositoryMount="type=bind,src=$($repositories[$kind]),dst=/backup,readonly" }
+        else {
+            docker volume inspect $repo --format '{{.Name}}' | Out-Null
+            $repositoryMount="type=volume,src=$repo,dst=/backup,readonly"
+        }
     }
     if ($target -in @(docker volume ls --format '{{.Name}}') -or $target -in @(docker ps -a --format '{{.Names}}')) { throw 'Restore identifier already exists; choose an independent target.' }
     docker volume create --label 'nuxt-layers.scope=isolated-restore' $target | Out-Null

@@ -1,12 +1,15 @@
 #Requires -Version 7
 [CmdletBinding()]
 param(
-    [ValidateSet('Inventory','Prepare','Rehearse','Apply')][string]$Stage='Inventory',
+    [ValidateSet('Inventory','Reconcile','Prepare','Rehearse','Apply')][string]$Stage='Inventory',
     [ValidatePattern('^[a-z][a-z0-9-]{2,24}$')][string]$UpgradeId,
     [switch]$AcceptDatabaseRestart,
     [switch]$ConfirmWritersQuiesced,
     [switch]$ConfirmRestoreReviewed,
-    [switch]$ConfirmIndependentRecoveryCopy
+    [switch]$ConfirmIndependentRecoveryCopy,
+    [switch]$AcceptReconciliation,
+    [switch]$AcceptLocalResidualRisk,
+    [switch]$AcceptManagementAuthority
 )
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
@@ -72,6 +75,16 @@ if ($Stage -eq 'Inventory') {
         }
     } catch { $app=@{state='unknown';reason='Application database observation unavailable'} }
     [ordered]@{observedAt=[datetime]::UtcNow.ToString('o');containers=$containers;applicationDatabase=$app;upgradePending=(Test-Path (Join-Path $dir 'application-upgrade-pending.json'));qualification='Read-only inventory; no credentials or provider acceptance'} | ConvertTo-Json -Depth 8
+    return
+}
+if ($Stage -eq 'Reconcile') {
+    if (-not ($AcceptReconciliation -and $AcceptLocalResidualRisk -and $AcceptManagementAuthority)) { throw 'Explicit reconciliation, security and management approval required.' }
+    if (Test-Path -LiteralPath (Join-Path $dir 'application-upgrade-pending.json')) { throw 'Pending upgrade recovery must be reconciled first.' }
+    . (Join-Path $PSScriptRoot 'infrastructure-lifecycle.ps1')
+    $config=Get-DesktopMaintenanceConfiguration
+    if (-not (Test-Path -LiteralPath (Join-Path $dir 'backrest/initial-backup-completed'))) { throw 'Initial backup integration incomplete; use the specific recovery procedure.' }
+    & (Join-Path $PSScriptRoot 'start-desktop-stack.ps1') -ImageLock $config.imageLock -AcceptLocalResidualRisk -AcceptManagementAuthority
+    Write-Host 'Existing pinned installation reconciled. No new provider version or schema migration selected.'
     return
 }
 if (-not $UpgradeId) { throw 'Supply a unique UpgradeId.' }
