@@ -121,8 +121,7 @@ function Import-DesktopAdministrationRepair {
                         $oldTag="$($repository):clean-$partialRevision"
                         $tag="$($repository):clean-$Revision"
                         $id=$old.imageId
-                        if ($id -notmatch '^sha256:[a-f0-9]{64}
- -or $old.tag -cne $oldTag -or $old.metadataHash -ne $hash -or $meta['containerimage.digest'] -cne $id -or (Get-LocalInfrastructureImageId $oldTag) -cne $id) { throw "Interrupted build evidence differs: $name" }
+                        if ($id -notmatch '^sha256:[a-f0-9]{64}$' -or $old.tag -cne $oldTag -or $old.metadataHash -ne $hash -or $meta['containerimage.digest'] -cne $id -or (Get-LocalInfrastructureImageId $oldTag) -cne $id) { throw "Interrupted build evidence differs: $name" }
                         Assert-DesktopRuntimeImage $id $role
                         $actualSource=(docker image inspect --format '{{index .Config.Labels "org.nuxt-layers.desktop.source"}}' $id | Out-String).Trim()
                         if ($actualSource -cne $source[$role]) { throw "Interrupted provider source differs: $role" }
