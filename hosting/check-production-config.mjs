@@ -50,7 +50,7 @@ if(workflow){
   const backup=database.volumes?.filter(v=>v.target==='/backup')??[];
   assert.equal(backup.length,1);
   assert.equal(c.volumes?.[backup[0].source]?.external,true);
-  assert.ok(!app?.volumes?.some(v=>v.source===backup[0].source),'Independent workflow repository required');
+  assert.ok(!app?.volumes?.some(v=>v.source===backup[0].source || (v.target==='/backup'&&c.volumes?.[v.source]?.name===c.volumes?.[backup[0].source]?.name)),'Independent workflow repository required');
   assert.ok(workflow.profiles?.includes('workflow'),'Explicit workflow activation required');
   assert.ok(!workflow.secrets?.some(s=>s.source==='temporal_migration'),'Migration identity must not reach runtime');
   if(c.services['temporal-migrate']){

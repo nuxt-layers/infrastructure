@@ -1,10 +1,12 @@
 # Full Docker Desktop development stack
 
+**New clean installations:** use [the consolidated infrastructure lifecycle](INFRASTRUCTURE-LIFECYCLE.md). Prepare and review all candidate images before retirement. The specialist commands below describe existing installation reconciliation and individual provider operations; do not use them to bypass fresh-install preparation or independent recovery custody.
+
 This is the everyday Windows backend, independently of native Debian/Coolify and future Hetzner. It uses the Docker Desktop Linux engine only. Do not start the native Debian stack concurrently, modify its installation, share credentials/volumes or activate public infrastructure.
 
 ## Retire the superseded disposable installation
 
-For the owner-approved clean-install replacement only, use elevated native PowerShell 7. No backup or migration of disposable development state is required. First remove the legacy Windows tasks, even with Docker Desktop stopped:
+For the owner-approved clean-install replacement only, use elevated native PowerShell 7. No migration of disposable test state is intended; preserve any required data and independent recovery keys before removal. First remove the legacy Windows tasks, even with Docker Desktop stopped:
 
     .\scripts\retire-desktop-installation.ps1 -TasksOnly
 
