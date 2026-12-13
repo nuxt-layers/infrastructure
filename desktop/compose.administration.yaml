@@ -4,22 +4,15 @@ services:
   proxy:
     command:
       - --entrypoints.websecure.address=:8443
-      - --entrypoints.pgadmin.address=:8444
-      - --entrypoints.valkeyadmin.address=:8445
-      - --entrypoints.dashboard.address=:8446
       - --providers.file.directory=/dynamic-config
       - --providers.file.watch=true
       - --api.dashboard=true
       - --api.insecure=false
       - --global.checknewversion=false
       - --global.sendanonymoususage=false
-    ports:
-      - "127.0.0.1:8444:8444"
-      - "127.0.0.1:8445:8445"
-      - "127.0.0.1:8446:8446"
     volumes:
       - "${DESKTOP_SUPPORT_DIR}/administration/gate:/operator-gate:ro"
-    networks: [ingress, administration]
+    networks: [ingress, administration, object-private]
   pgadmin:
     image: ${PGADMIN_IMAGE:?Assessed pgAdmin image required}
     pull_policy: never
@@ -55,8 +48,21 @@ services:
     restart: unless-stopped
     environment:
       SERVER_BIND_HOST: "0.0.0.0"
-      VALKEY_ADMIN_ALLOWED_WS_ORIGINS: "https://ingress.development.test:8445"
+      VALKEY_ADMIN_ALLOWED_WS_ORIGINS: "https://valkey-admin.development.test"
     networks: [administration]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 128
+    logging: *bounded
+  seaweed-admin:
+    image: ${SEAWEFS_IMAGE:?Assessed SeaweedFS image required}
+    pull_policy: never
+    restart: unless-stopped
+    command: ["admin", "-ip=0.0.0.0", "-port=12535", "-port.legacy=0", "-master=seaweedfs:9333", "-dataDir=/data"]
+    volumes:
+      - seaweed_admin_data:/data
+      - "${DESKTOP_SUPPORT_DIR}/administration/seaweed-admin.toml:/etc/seaweedfs/admin.toml:ro"
+    networks: [object-private]
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
     pids_limit: 128
@@ -103,8 +109,12 @@ networks:
   persistence:
     external: true
     name: nuxt-layers-development_persistence
+  object-private:
+    external: true
+    name: nuxt-layers-development_object-private
   control:
     external: true
     name: nuxt-layers-management_control
 volumes:
   pgadmin_data: {}
+  seaweed_admin_data: {}

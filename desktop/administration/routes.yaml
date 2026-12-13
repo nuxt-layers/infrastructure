@@ -1,23 +1,47 @@
 http:
   routers:
     operator-pgadmin:
-      rule: "Host(`ingress.development.test`)"
-      entryPoints: [pgadmin]
+      rule: "Host(`pgadmin.development.test`)"
+      entryPoints: [websecure]
       service: operator-pgadmin
       middlewares: [operator-auth]
-      tls: {options: route-ingress}
+      tls: {options: route-pgadmin}
     operator-valkey:
-      rule: "Host(`ingress.development.test`)"
-      entryPoints: [valkeyadmin]
+      rule: "Host(`valkey-admin.development.test`)"
+      entryPoints: [websecure]
       service: operator-valkey
       middlewares: [operator-auth]
-      tls: {options: route-ingress}
+      tls: {options: route-valkey-admin}
     operator-dashboard:
-      rule: "Host(`ingress.development.test`) && (PathPrefix(`/api`) || PathPrefix(`/dashboard`))"
-      entryPoints: [dashboard]
+      rule: "Host(`traefik.development.test`) && (PathPrefix(`/api`) || PathPrefix(`/dashboard`))"
+      entryPoints: [websecure]
       service: api@internal
       middlewares: [operator-auth]
-      tls: {options: route-ingress}
+      tls: {options: route-traefik}
+    operator-seaweed-admin:
+      rule: "Host(`seaweed-admin.development.test`)"
+      entryPoints: [websecure]
+      service: operator-seaweed-admin
+      middlewares: [operator-auth]
+      tls: {options: route-seaweed-admin}
+    operator-seaweed-filer:
+      rule: "Host(`seaweed-filer.development.test`)"
+      entryPoints: [websecure]
+      service: operator-seaweed-filer
+      middlewares: [operator-auth]
+      tls: {options: route-seaweed-filer}
+    operator-seaweed-master:
+      rule: "Host(`seaweed-master.development.test`)"
+      entryPoints: [websecure]
+      service: operator-seaweed-master
+      middlewares: [operator-auth]
+      tls: {options: route-seaweed-master}
+    operator-seaweed-volume:
+      rule: "Host(`seaweed-volume.development.test`)"
+      entryPoints: [websecure]
+      service: operator-seaweed-volume
+      middlewares: [operator-auth]
+      tls: {options: route-seaweed-volume}
   middlewares:
     operator-auth:
       basicAuth:
@@ -31,3 +55,15 @@ http:
     operator-valkey:
       loadBalancer:
         servers: [{url: "http://valkey-admin:8080"}]
+    operator-seaweed-admin:
+      loadBalancer:
+        servers: [{url: "http://seaweed-admin:12535"}]
+    operator-seaweed-filer:
+      loadBalancer:
+        servers: [{url: "http://seaweedfs:8888"}]
+    operator-seaweed-master:
+      loadBalancer:
+        servers: [{url: "http://seaweedfs:9333"}]
+    operator-seaweed-volume:
+      loadBalancer:
+        servers: [{url: "http://seaweedfs:8080"}]

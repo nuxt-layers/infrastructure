@@ -50,6 +50,10 @@ if (-not (Test-Path $dir)) {
         $mailpit=$selected.MAILPIT_IMAGE
         Set-Content -LiteralPath (Join-Path $dir 'temporal-current.env') -Value @("TEMPORAL_SERVER_IMAGE=$($selected.TEMPORAL_SERVER_IMAGE)","NGINX_IMAGE=$($selected.NGINX_IMAGE)") -Encoding utf8
     }
+    if ($selected.PGADMIN_IMAGE) {
+        Assert-DesktopRuntimeImage $selected.TRAEFIK_IMAGE 'TRAEFIK_IMAGE'
+        Set-Content -LiteralPath (Join-Path $dir 'object-security.env') -Value "S3_RELAY_IMAGE=$($selected.TRAEFIK_IMAGE)" -Encoding utf8
+    }
     $temporalDatabaseImage=if ($PreparedDatabaseImages.postgresBase) {'nuxt-layers/postgres-base:local'} else {'postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35'}
     @("TEMPORAL_POSTGRES_IMAGE=$temporalDatabaseImage","LOCAL_CONFIG_DIR='$($dir.Replace('\','/'))'","SEAWEFS_IMAGE=$seaweed","MAILPIT_IMAGE=$mailpit","H1_MIGRATION=$(New-Secret)","H1_EXECUTION=$(New-Secret)","H1_VISIBILITY=$(New-Secret)") | Set-Content -LiteralPath (Join-Path $dir 'development.env') -Encoding utf8
 }
@@ -59,6 +63,10 @@ foreach ($name in @('app-password','temporal-password','provision.sql','s3.json'
 . (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
 Assert-NoLegacyDesktopProfile $dir
 $compose = @('compose','--project-name',$project,'--env-file',(Join-Path $dir 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml'))
+. (Join-Path $PSScriptRoot 'desktop-object-security.ps1')
+$objectOverlay=@(Get-DesktopObjectSecurityOverlay $dir $root)
+if ($selected.PGADMIN_IMAGE -and (-not $objectOverlay.Count -or (Get-Content -LiteralPath (Join-Path $dir 'object-security.env') -Raw).Trim() -cne "S3_RELAY_IMAGE=$($selected.TRAEFIK_IMAGE)")) { throw 'Object network profile differs from approved installation; explicit migration required.' }
+$compose += $objectOverlay
 $backrestEnabled = Test-Path (Join-Path $dir 'backrest/enabled')
 if (-not $backrestEnabled) {
     foreach ($id in @(docker ps -aq --filter "label=com.docker.compose.project=$project")) {
@@ -93,6 +101,11 @@ $compose+=@(Get-DesktopCurrentTemporalOverlay $dir $root)
 # Validate rendered bindings without displaying interpolated credentials.
 $rendered = (Invoke-Docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
 $expected = @{ 'postgres-app'=@(5432); 'postgres-temporal'=@(); temporal=@(7233); seaweedfs=@(8333); mailpit=@(1025,8025) }
+if ($objectOverlay.Count) {
+    $expected.seaweedfs=@()
+    $expected['seaweed-s3']=@(8333)
+    if (-not $rendered.networks.'object-private'.internal -or @($rendered.services.seaweedfs.networks.Keys).Count -ne 1 -or -not $rendered.services.seaweedfs.networks.Contains('object-private')) { throw 'Private object network required.' }
+}
 if ($secureTemporal) { $expected.jwks = @(); if (-not $rendered.networks.security.internal -or $rendered.services.temporal.environment.TEMPORAL_TLS_REQUIRE_CLIENT_AUTH -ne 'true') { throw 'Authenticated Temporal policy missing.' } }
 if (Compare-Object @($expected.Keys | Sort-Object) @($rendered.services.Keys | Sort-Object)) { throw 'Unexpected service set.' }
 if (-not $rendered.networks.persistence.internal) { throw 'Temporal persistence network must be internal.' }
@@ -141,7 +154,10 @@ if ($secureTemporal) { Invoke-Docker @compose up -d --pull never --no-build --wa
 $shared=Enter-DesktopObjectGuard $dir
 try {
     if (Test-Path -LiteralPath (Join-Path $dir 'object-backup-restart-pending.json')) { throw 'Reconcile previous manual object restart intent first.' }
-    if ($current) { Invoke-Docker @compose up -d --pull never --no-build seaweedfs mailpit } else { Invoke-Docker @compose up -d --pull never --no-build temporal seaweedfs mailpit }
+    $objectServices=@('seaweedfs','mailpit')
+    if ($objectOverlay.Count) { $objectServices+='seaweed-s3' }
+    if (-not $current) { $objectServices+='temporal' }
+    Invoke-Docker @compose up -d --pull never --no-build @objectServices
 } finally { Exit-DesktopObjectGuard $shared }
 & (Join-Path $PSScriptRoot 'initialise-development-temporal.ps1') -ConfigDirectory $dir -Authenticated:$secureTemporal
 if ($current) { Invoke-Docker @compose up -d --pull never --no-build temporal }
