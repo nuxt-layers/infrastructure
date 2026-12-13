@@ -26,6 +26,8 @@ if ($external) {
     Assert-NoLegacyDesktopProfile $dir
     $guard=[IO.File]::Open((Join-Path $dir 'backrest.lock'),'OpenOrCreate','ReadWrite','None')
 }
+$retentionGuard=$null
+$recovered=$false
 try {
     $kind = if ($Scope -eq 'Application') { 'app' } else { 'temporal' }
     $user = if ($Scope -eq 'Application') { 'nuxt_bootstrap' } else { 'temporal_bootstrap' }
@@ -36,19 +38,28 @@ try {
     }
     $repo = "nuxt-layers-development_${kind}_backup"
     $target = "nl-restore-$kind-$RestoreId"
+    if ($target -in @(docker volume ls --format '{{.Name}}') -or $target -in @(docker ps -a --format '{{.Names}}')) { throw 'Restore identifier already exists; choose an independent target.' }
     if ($external) {
         $repositoryMount="type=bind,src=$repository,dst=/backup,readonly"
     } else {
         $secret=Join-Path $dir "backrest/$kind-password"
         if (-not (Test-Path -LiteralPath $secret -PathType Leaf)) { throw 'Backup credentials unavailable.' }
         $repositories=Get-DesktopBackupRepositories $dir
+        if ($repositories) {
+            . (Join-Path $PSScriptRoot 'desktop-backup-retention.ps1')
+            if (Get-DesktopBackupRetention $dir) {
+                $guardMount="type=bind,src=$($repositories[$kind]),dst=/backup"
+                # mkdir in the same mounted repository namespace is exclusive.
+                docker run --rm --pull never --network none --user postgres --mount $guardMount --entrypoint /bin/sh $image -ec 'mkdir /backup/.nuxt-layers-retention.guard' | Out-Null
+                $retentionGuard=$guardMount
+            }
+        }
         if ($repositories) { $repositoryMount="type=bind,src=$($repositories[$kind]),dst=/backup,readonly" }
         else {
             docker volume inspect $repo --format '{{.Name}}' | Out-Null
             $repositoryMount="type=volume,src=$repo,dst=/backup,readonly"
         }
     }
-    if ($target -in @(docker volume ls --format '{{.Name}}') -or $target -in @(docker ps -a --format '{{.Names}}')) { throw 'Restore identifier already exists; choose an independent target.' }
     docker volume create --label 'nuxt-layers.scope=isolated-restore' $target | Out-Null
     $mounts = @('--network','none','--mount',"type=volume,src=$target,dst=/var/lib/postgresql", '--mount',$repositoryMount, '--mount',"type=bind,src=$secret,dst=/run/secrets/backrest_password,readonly")
     docker run --rm --pull never @mounts --entrypoint /bin/sh $image -ec 'mkdir -p /var/lib/postgresql/18/docker; chown -R postgres:postgres /var/lib/postgresql; chmod 700 /var/lib/postgresql/18/docker'
@@ -70,6 +81,14 @@ try {
     }
     if (-not $ready) { throw "Restore did not reach consistency; preserve isolated container $target and inspect it." }
     docker exec -u postgres $target psql -X -At -U $user -d postgres -v ON_ERROR_STOP=1 -c "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname"
+    $recovered=$true
     Write-Host "Recovered consistent snapshot in isolated container and volume $target. Owner logical verification required. No live database changed or promoted."
     Write-Host "After acceptance, stop and explicitly remove the isolated container and volume: docker rm -f $target; docker volume rm $target"
-} finally { $guard.Dispose() }
+} finally {
+    try {
+        if ($retentionGuard) {
+            if ($recovered) { docker run --rm --pull never --network none --user postgres --mount $retentionGuard --entrypoint /bin/sh $image -ec 'rmdir /backup/.nuxt-layers-retention.guard' | Out-Null }
+            else { Write-Warning 'Recovery did not finish; expiry remains blocked by the repository guard. Reconcile the isolated restore before releasing it.' }
+        }
+    } finally { $guard.Dispose() }
+}

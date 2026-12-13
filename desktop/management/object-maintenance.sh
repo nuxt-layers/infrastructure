@@ -68,6 +68,18 @@ recover() {
     rm -f "$intent" || return 1
     release
 }
+retain() {
+    days=$(jq -er '.retentionDays // 0' "$root/profile.json") || return 1
+    [ "$days" = 0 ] && return 0
+    minimum=$(jq -er '.retentionMinimum' "$root/profile.json") || return 1
+    case "$days" in ''|*[!0-9]*) return 1;; esac
+    case "$minimum" in ''|*[!0-9]*) return 1;; esac
+    [ "$days" -ge 1 ] && [ "$days" -le 3650 ] && [ "$minimum" -ge 2 ] && [ "$minimum" -le 100 ] || return 1
+    # The provider is running again. Reclaim only unreferenced repository data.
+    docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp --memory 768m --cpus 1 --pids-limit 128 -e HOME=/tmp -e RESTIC_CACHE_DIR=/tmp/cache \
+      --mount "type=bind,src=$repo,dst=/backup" --mount "type=bind,src=$password,dst=/run/backup-password,readonly" \
+      --entrypoint sh "$restic" -ec '[ ! -e /backup/.nuxt-layers-retention-hold ] || exit 0; exec restic --password-file /run/backup-password -r /backup forget --tag desktop-seaweedfs-v1 --group-by paths --keep-within "$1"d --keep-last "$2" --keep-tag protected --prune' sh "$days" "$minimum"
+}
 snapshot() {
     id=$(provider) || return 1
     [ "$(docker inspect --format '{{.State.Running}}' "$id")" = true ] || return 1
@@ -109,8 +121,13 @@ snapshot() {
     if ! recover; then publish restart-recovery-required; return 1; fi
     if [ "$ok" = 1 ]; then
         date +%s >"$root/last-success.epoch.next" && mv -f "$root/last-success.epoch.next" "$root/last-success.epoch" || return 1
-        publish backup-completed-not-restore-verified
-        return 0
+        if retain >/dev/null 2>&1; then
+            rm -f "$root/retention-failed"
+            publish backup-completed-not-restore-verified
+            return 0
+        fi
+        touch "$root/retention-failed"
+        return 1
     fi
     return 1
 }
@@ -153,7 +170,10 @@ cycle() {
     if [ -f "$root/last-success.epoch" ]; then last=$(cat "$root/last-success.epoch"); fi
     case "$last" in ''|*[!0-9]*) publish invalid-success-marker; return;; esac
     if [ "$last" -gt "$now" ]; then publish clock-invalid; return; fi
-    if [ "$((now-last))" -lt 86400 ]; then publish previous-backup-not-restore-verified; return; fi
+    if [ "$((now-last))" -lt 86400 ]; then
+        if [ -f "$root/retention-failed" ]; then publish failed; else publish previous-backup-not-restore-verified; fi
+        return
+    fi
     localHour=$(TZ="$timezone" date +%H | sed 's/^0//')
     if [ "$localHour" != "$hour" ]; then publish waiting-for-approved-window; return; fi
     snapshot

@@ -30,6 +30,8 @@ while :; do
             else
                 publish failed
             fi
+        elif [ -f /backup/.nuxt-layers-retention-failed ]; then
+            publish failed
         else
             publish previous-backup-not-restore-verified
         fi

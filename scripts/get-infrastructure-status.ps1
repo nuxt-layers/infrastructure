@@ -26,6 +26,8 @@ if ($configuration) {
         $backup.objectConfigured=[bool]$config.objectBackup
     } catch {}
 }
+. (Join-Path $PSScriptRoot 'desktop-backup-retention.ps1')
+$backup.retentionPolicy=Get-DesktopBackupRetention (Join-Path $base 'development')
 $state='unverified'
 if (-not @($inventory.containers | Where-Object { $_.project -in (Get-DesktopLifecycleProjects) }).Count) { $state='not-provisioned' }
 elseif ($inventory.upgradePending -or @($services | Where-Object state -in @('missing','unavailable','degraded','unknown')).Count) { $state='degraded-or-incomplete' }

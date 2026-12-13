@@ -3,12 +3,25 @@ set -eu
 PGBACKREST_REPO1_CIPHER_PASS="$(cat /run/secrets/backrest_password)"
 test -n "$PGBACKREST_REPO1_CIPHER_PASS"
 export PGBACKREST_REPO1_CIPHER_PASS
-if [ "${DESKTOP_BACKUP_SCHEDULER:-0}" = 1 ] && [ "$#" = 2 ] && [ "$1" = --type=full ] && [ "$2" = backup ]; then
+# Native unconditional expire-auto remains disabled. Explicit expiry is gated
+# by the fresh Desktop policy and occurs only after backup succeeds.
+if [ "${DESKTOP_BACKUP_SCHEDULER:-0}" = 1 ] && [ "$#" = 2 ] && [ "$2" = backup ]; then
     pgbackrest --stanza=desktop "$@"
-    umask 077
-    temporary=$(mktemp /backup/.nuxt-layers-full-backup.XXXXXX)
-    date +%s > "$temporary"
-    mv -f "$temporary" /backup/.nuxt-layers-full-backup.epoch
+    if [ "$1" = --type=full ]; then
+        umask 077
+        temporary=$(mktemp /backup/.nuxt-layers-full-backup.XXXXXX)
+        date +%s > "$temporary"
+        mv -f "$temporary" /backup/.nuxt-layers-full-backup.epoch
+    fi
+    if [ -f /run/config/backup-retention.json ]; then
+        if /usr/local/bin/retention; then
+            rm -f /backup/.nuxt-layers-retention-failed
+        else
+            touch /backup/.nuxt-layers-retention-failed
+            echo 'Backup succeeded but retention failed; repository requires review.' >&2
+            exit 1
+        fi
+    fi
 else
     exec pgbackrest --stanza=desktop "$@"
 fi

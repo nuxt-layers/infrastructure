@@ -51,6 +51,10 @@ try {
             [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() | Set-Content -LiteralPath (Join-Path $backup $name) -Encoding utf8 -NoNewline
         }
         Set-Content -LiteralPath (Join-Path $backup 'package-version') -Value $PgBackRestVersion -NoNewline
+        if ($PreparedDatabaseImages -and $RecoveryKeyDirectory -and $BackupRoot) {
+            # Only fresh explicitly prepared installations receive automatic expiry.
+            Copy-Item -LiteralPath (Join-Path $root 'desktop/backup-retention.json') -Destination (Join-Path $backup 'retention.json')
+        }
     }
     foreach ($name in @('app-password','temporal-password','package-version')) {
         if (-not (Test-Path -LiteralPath (Join-Path $backup $name) -PathType Leaf)) { throw 'Partial backup configuration; reconcile explicitly.' }
