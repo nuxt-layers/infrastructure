@@ -50,3 +50,7 @@ The application PostgreSQL 18 provider supplies UTF-8, ICU collations, native fu
 ## Email provider selection
 
 The existing Desktop `smtp` resource is synthetic Mailpit only (ML-01). Zoho CPaaS transactional email is the approved reference external transport for production and separately authorised live acceptance (ML-LIVE-01); Zoho Mail business mailboxes are out of scope. The host supplies Mailer with scoped approved SMTP configuration and secret handles; submission on port 587 requires STARTTLS and certificate verification. No external SMTP route is activated by this contract. See [email infrastructure](docs/EMAIL-PROVIDERS.md) for activation, account-specific evidence, isolation and acceptance. Synthetic Mailpit remains the default and cannot fall back to external delivery.
+
+## Existing installation upgrade
+
+Use [the staged Desktop update procedure](docs/DESKTOP-UPGRADE.md) and `scripts/update-infrastructure.ps1`. Inventory is read-only. Preparation builds isolated candidate images; rehearsal requires a quiescent source and independent backup custody; Apply requires owner-reviewed restore evidence and explicit restart approval. The first implemented stage updates application PostgreSQL only. A pending upgrade blocks ordinary startup and database backup provisioning until operator reconciliation. Production topology and other provider transitions remain separate acceptance work.

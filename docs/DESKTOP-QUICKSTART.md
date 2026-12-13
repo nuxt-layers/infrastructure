@@ -108,3 +108,7 @@ Follow [development readiness](DESKTOP-DEVELOPMENT-READINESS.md) for the final i
 ## Email provider
 
 Retain the existing local Mailpit service for synthetic acceptance. Zoho CPaaS live delivery is a separate disabled-by-default planned profile, subject to [email provider activation requirements](EMAIL-PROVIDERS.md); it must not change or replace the default synthetic route. No account or secret is required to start Desktop.
+
+## Upgrade existing installation
+
+Use [DESKTOP-UPGRADE.md](DESKTOP-UPGRADE.md), beginning with `scripts/update-infrastructure.ps1 -Stage Inventory`. Do not use retirement or initial provisioning to update a live installation. A pending application upgrade must be reconciled before ordinary startup.

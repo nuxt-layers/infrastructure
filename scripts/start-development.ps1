@@ -8,6 +8,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = 'nuxt-layers-development'
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
+if (Test-Path -LiteralPath (Join-Path $dir 'application-upgrade-pending.json')) { throw 'Application upgrade recovery is pending. Do not recreate or retag the database; review DESKTOP-UPGRADE.md.' }
 if ((docker context show).Trim() -ne 'desktop-linux') { throw 'Select Docker Desktop Linux context first: docker context use desktop-linux' }
 if ((docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop engine required.' }
 if (-not $AcceptLocalResidualRisk) { throw 'First review local security limitations in docs/DEVELOPMENT.md; explicit -AcceptLocalResidualRisk required.' }

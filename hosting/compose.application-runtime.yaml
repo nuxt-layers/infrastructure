@@ -1,0 +1,5 @@
+# Shared application database runtime; environments own image, volumes, secrets and networks.
+services:
+  application-postgresql-runtime:
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_preload_libraries=pg_textsearch,pg_cron", "-c", "cron.database_name=postgres", "-c", "cron.use_background_workers=on"]

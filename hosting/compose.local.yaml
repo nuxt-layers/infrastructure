@@ -4,8 +4,9 @@ services:
   postgres-app:
     image: nuxt-layers/postgres-extended:pg18-dev
     pull_policy: never
-    restart: unless-stopped
-    command: ["postgres", "-c", "shared_preload_libraries=pg_textsearch,pg_cron", "-c", "cron.database_name=postgres", "-c", "cron.use_background_workers=on"]
+    extends:
+      file: compose.application-runtime.yaml
+      service: application-postgresql-runtime
     environment:
       POSTGRES_USER: nuxt_bootstrap
       POSTGRES_PASSWORD_FILE: /run/secrets/app_password
