@@ -12,7 +12,7 @@ Use [Coolify hosting](docs/LOCAL-BACKEND.md) separately for deployment acceptanc
 
 ## Current implementation status
 
-**Existing extension image candidate (local development only).** The current implementation provides a PostgreSQL 18 application server, an independently persisted PostgreSQL 18 Temporal compatibility-candidate database, a local Temporal development server and Web UI, plus PowerShell commands. **The application PostgreSQL image is now defined to build AGE, pg_textsearch and pgmq from versioned source tags and install pg_cron from apt; compilation and installation passed initial Windows testing; functional acceptance is pending.** Do not use this development stack in production. Follow `PLAN.md` for extension builds, production-ready Temporal schema management, security and backup acceptance.
+**Existing extension image candidate (local development only).** The current implementation provides a PostgreSQL 18 application server, an independently persisted PostgreSQL 18 Temporal compatibility-candidate database, a local Temporal development server and Web UI, plus PowerShell commands. **The application PostgreSQL image is now defined to build AGE, pg_textsearch, pgvector and pgmq from pinned source and install pg_cron from apt; native FTS, pg_trgm, unaccent and ICU complete the search candidate. Earlier revisions passed initial Windows testing; the changed search candidate is unverified. See [search provisioning](docs/POSTGRES-SEARCH.md).** Do not use this development stack in production. Follow `PLAN.md` for extension builds, production-ready Temporal schema management, security and backup acceptance.
 
 ## Legacy Windows 11 fixture quick start
 

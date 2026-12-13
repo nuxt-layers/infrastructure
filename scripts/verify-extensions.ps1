@@ -24,4 +24,6 @@ if ($LASTEXITCODE -ne 0 -or ($result | Out-String).Trim() -ne 'PASS') { throw "A
 $cronResult = 'SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_extension WHERE extname = ''pg_cron'') THEN ''PASS'' ELSE ''FAIL'' END;' |
     & docker compose @compose exec -T postgres-app sh -c 'psql -X -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres'
 if ($LASTEXITCODE -ne 0 -or ($cronResult | Out-String).Trim() -ne 'PASS') { throw "pg_cron verification failed: $cronResult" }
+Get-Content -Raw (Join-Path $root 'postgres/verify-search.sql') | & docker compose @compose exec -T postgres-app sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+if ($LASTEXITCODE -ne 0) { throw 'Search provider probe failed.' }
 Write-Host 'Extension presence and preload verification passed. Graph, search and queue behaviour tests remain outstanding for this candidate.'
