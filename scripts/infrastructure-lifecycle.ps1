@@ -1,4 +1,5 @@
 . (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
+. (Join-Path $PSScriptRoot 'desktop-cloudflared-applicability.ps1')
 # Shared operator boundary; no operation is performed on import.
 function Assert-DesktopInfrastructureEngine {
     foreach ($name in @('DOCKER_HOST','DOCKER_CONTEXT','COMPOSE_FILE','COMPOSE_PROFILES','COMPOSE_PROJECT_NAME','COMPOSE_ENV_FILES')) {
@@ -80,6 +81,8 @@ function Assert-PreparedSecurityReview {
         throw 'Security assessment does not cover this exact prepared plan.'
     }
     $observed=[datetimeoffset]::Parse([string]$assessment.assessedAt)
+    $started=[datetimeoffset]::Parse([string]$assessment.startedAt)
+    if ($started -gt $observed -or $started -lt [datetimeoffset]::UtcNow.AddHours(-24)) { throw 'Assessment start is outside the reviewed freshness window.' }
     $now=[datetimeoffset]::UtcNow
     if ($observed -lt $now.AddHours(-24) -or $observed -gt $now.AddMinutes(1)) {
         throw 'Security assessment is stale or has an invalid time; reassess and review.'
@@ -118,12 +121,16 @@ function Assert-PreparedSecurityReview {
         if ($items.Count -ne 1) { throw "Missing or duplicate assessment: $name" }
         $item=$items[0]
         $role=if ($name -in $buildOnly) {'build-source'} else {'runtime'}
+        $isApplicability=$item.state -ceq 'reviewed-not-affected'
         if ($item.reference -cne $expected[$name] -or $item.imageId -ne (Get-LocalInfrastructureImageId $expected[$name]) -or $item.role -ne $role -or
-            $item.state -notin @('no-fixable-critical-high-reported','fixable-critical-high') -or $item.fixableExitCode -notin @(0,2) -or
-            ($role -eq 'runtime' -and ($item.state -ne 'no-fixable-critical-high-reported' -or $item.fixableExitCode -ne 0))) {
+            $item.state -notin @('no-fixable-critical-high-reported','fixable-critical-high','reviewed-not-affected') -or $item.fixableExitCode -notin @(0,2) -or
+            ($isApplicability -and ($name -cne 'candidate-coolify' -or $role -cne 'runtime')) -or
+            ($role -eq 'runtime' -and -not $isApplicability -and ($item.state -ne 'no-fixable-critical-high-reported' -or $item.fixableExitCode -ne 0))) {
             throw "Assessment failed or image changed: $name"
         }
-        foreach ($suffix in @('fixable.txt','cves.sarif.json','spdx.json')) {
+        $suffixes=@('fixable.txt','cves.sarif.json','spdx.json')
+        if ($isApplicability) { $suffixes+=@('openvex.json','effective-fixable.txt') }
+        foreach ($suffix in $suffixes) {
             $file="$name.$suffix"
             $path=Join-Path $directory $file
             if ($item.reports[$file] -notmatch '^[a-fA-F0-9]{64}$' -or
@@ -131,6 +138,7 @@ function Assert-PreparedSecurityReview {
                 throw "Security evidence missing or changed: $file"
             }
         }
+        if ($isApplicability) { Assert-CloudflaredApplicabilityEvidence $item $directory }
     }
-    Write-Host 'Exact image assessment verified and explicit operator security review acknowledged.'
+    Write-Host 'Exact image assessment and any approved applicability evidence verified; explicit operator security review acknowledged.'
 }

@@ -1,6 +1,6 @@
 # Local Desktop management host; derived from the upstream v4.7.9 testing-host design.
 # No upstream static SSH key or host filesystem mounts.
-ARG CLI_IMAGE
+ARG CLI_IMAGE=scratch
 # The legacy default is retained only for existing installation reconciliation.
 ARG MANAGEMENT_BASE=debian:13-slim
 FROM ${CLI_IMAGE} AS cli

@@ -1,6 +1,6 @@
 # Fresh Desktop PostgreSQL 18 base. Preserve upstream entrypoint, data layout and server package.
-ARG POSTGRES_BASE
-ARG GO_IMAGE
+ARG POSTGRES_BASE=scratch
+ARG GO_IMAGE=scratch
 FROM ${GO_IMAGE} AS gosu
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /src

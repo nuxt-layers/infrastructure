@@ -2,6 +2,7 @@
 # Source digests remain separate from local, content-addressed runtime identities.
 function Get-DesktopPatchedProviders {
     [ordered]@{
+        DOCKER_CLI_IMAGE='docker-cli'
         COOLIFY_POSTGRES_IMAGE='gosu'
         COOLIFY_REDIS_IMAGE='debian'
         COREDNS_IMAGE='coredns'

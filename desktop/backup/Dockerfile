@@ -1,4 +1,4 @@
-ARG POSTGRES_BASE
+ARG POSTGRES_BASE=scratch
 FROM ${POSTGRES_BASE}
 ARG PGBACKREST_VERSION
 RUN server_version="$(dpkg-query -W -f='${Version}' postgresql-18)" \
