@@ -92,5 +92,51 @@ function Import-DesktopAdministrationRepair {
             [IO.File]::Move("$record.next",$record,$true)
             Write-Host "Reused exact prepared image: $name"
         }
+        # Retain the two completed administration builds from the interrupted repair.
+        # They are not assessed yet; only their build checkpoints may be imported.
+        $partialRevision='a70cc3096cd09b7c67fe492af4fd79764bfbe895'
+        $partialDirectory=Join-Path (Get-DesktopInfrastructureRoot) "dependencies/install-$partialRevision"
+        if ($Revision -cne $partialRevision -and (Test-Path -LiteralPath $partialDirectory)) {
+            git -C $root merge-base --is-ancestor $partialRevision $Revision
+            $partialChanges=@(git -C $root diff --name-only $partialRevision $Revision)
+            if (@($partialChanges | Where-Object { $_ -cnotin @('desktop/security/Dockerfile.valkey-admin','scripts/desktop-administration-repair.ps1','docs/INFRASTRUCTURE-LIFECYCLE.md') }).Count) { throw 'Unrelated changes invalidate interrupted administration build reuse.' }
+            for ($parent=Get-Item -LiteralPath $partialDirectory; $parent; $parent=$parent.Parent) { if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Interrupted repair contains a reparse point.' } }
+            $partialGuard=[IO.File]::Open((Join-Path $partialDirectory 'lifecycle.lock'),'OpenOrCreate','ReadWrite','None')
+            try {
+                $partialInputPath=Join-Path $partialDirectory 'preparation-inputs.json'
+                if (Test-Path -LiteralPath $partialInputPath) {
+                    $partialInputs=Get-Content -LiteralPath $partialInputPath -Raw | ConvertFrom-Json -AsHashtable
+                    if ($partialInputs.revision -cne $partialRevision -or $partialInputs.sourceLockHash -cne $inputValues.sourceLockHash -or $partialInputs.pgBackRestVersion -cne $inputValues.pgBackRestVersion -or $partialInputs.jenaHash -cne $inputValues.jenaHash -or (Get-FileHash -LiteralPath (Join-Path $partialDirectory 'inputs/images.lock.json') -Algorithm SHA256).Hash -ne $inputValues.sourceLockHash) { throw 'Interrupted repair inputs differ.' }
+                    foreach ($role in @('PGADMIN_IMAGE','TEMPORAL_UI_IMAGE')) {
+                        $name="provider-$role"
+                        $oldRecord=Join-Path $partialDirectory "$name.completed.json"
+                        $record=Join-Path $Generation "$name.completed.json"
+                        if ((Test-Path -LiteralPath $record) -or -not (Test-Path -LiteralPath $oldRecord)) { continue }
+                        $old=Get-Content -LiteralPath $oldRecord -Raw | ConvertFrom-Json -AsHashtable
+                        $oldMetadata=Join-Path $partialDirectory "$name.build.json"
+                        $newMetadata=Join-Path $Generation "$name.build.json"
+                        $hash=(Get-FileHash -LiteralPath $oldMetadata -Algorithm SHA256).Hash
+                        $meta=Get-Content -LiteralPath $oldMetadata -Raw | ConvertFrom-Json -AsHashtable
+                        $repository='nuxt-layers/desktop-provider-'+$role.ToLowerInvariant().Replace('_','-')
+                        $oldTag="$($repository):clean-$partialRevision"
+                        $tag="$($repository):clean-$Revision"
+                        $id=$old.imageId
+                        if ($id -notmatch '^sha256:[a-f0-9]{64}
+ -or $old.tag -cne $oldTag -or $old.metadataHash -ne $hash -or $meta['containerimage.digest'] -cne $id -or (Get-LocalInfrastructureImageId $oldTag) -cne $id) { throw "Interrupted build evidence differs: $name" }
+                        Assert-DesktopRuntimeImage $id $role
+                        $actualSource=(docker image inspect --format '{{index .Config.Labels "org.nuxt-layers.desktop.source"}}' $id | Out-String).Trim()
+                        if ($actualSource -cne $source[$role]) { throw "Interrupted provider source differs: $role" }
+                        if (Test-Path -LiteralPath $newMetadata) {
+                            if ((Get-FileHash -LiteralPath $newMetadata -Algorithm SHA256).Hash -ne $hash) { throw "Interrupted repair metadata differs: $name" }
+                        } else { Copy-Item -LiteralPath $oldMetadata -Destination "$newMetadata.next"; [IO.File]::Move("$newMetadata.next",$newMetadata,$true) }
+                        docker image tag $id $tag
+                        if ((Get-LocalInfrastructureImageId $tag) -cne $id) { throw "Interrupted repair tag identity mismatch: $name" }
+                        @{tag=$tag;imageId=$id;metadataHash=$hash;reusedFrom=$partialRevision} | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath "$record.next" -Encoding utf8
+                        [IO.File]::Move("$record.next",$record,$true)
+                        Write-Host "Reused exact completed administration image: $name"
+                    }
+                }
+            } finally { $partialGuard.Dispose() }
+        }
     } finally { $guard.Dispose() }
 }
