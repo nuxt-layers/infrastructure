@@ -44,3 +44,21 @@ Retain upstream notices, including Apache AGE and Jena licences/notices and gosu
 - Destructive retirement and clean installation require the exact plan, successful assessment no more than 24 hours old and explicit operator acceptance. The gate is a workflow guard, not protection from a malicious local administrator. Native Linux production and existing-install specialist upgrades are separate boundaries.
 
 No retirement or installation is authorised by this document. No build, test, scan or CI execution has been performed as part of the repository change.
+
+## Follow-up assessment — 13 December 2026
+
+Revision `3bd297597ae883099f68864977da1da9750beb1d` built all 16 candidates with attestations and completed the 35-reference assessment. Twelve of 20 runtime references reported no fixable critical/high findings; eight were blocked by 56 high-severity package/advisory associations and zero fixable critical findings. All four PostgreSQL 18 images passed the screening, as did the Coolify PostgreSQL 15, Valkey, AWS CLI, PowerShell maintenance and ontology derivatives. This is not complete security acceptance.
+
+| Blocked runtime | Source treatment |
+|---|---|
+| Docker CLI and management (2 each) | Rebuild Buildx 0.39.1 and Compose 5.8.1 from verified release commits with go-archive 0.3.3 and x/net 0.62.0 respectively. Use the same patched CLI provider for management and direct helper execution. |
+| CoreDNS (11) | All reported fixed releases precede 1.15.0. Build the upstream entrypoint against the authenticated v1.15.0 module, retain actual module metadata and the previous dependency patches. Do not falsify the module version. |
+| Coolify (18), Restic (8), Temporal admin/server (5 each), NGINX (5) | Move the complete affected Alpine 3.24 runtime to signed 3.25 stable main/community repositories with explicit package floors for musl, BusyBox, OpenSSH, Git and Git LFS wherever installed. No edge or mixed-branch packages. Rebuild Git LFS 3.8.1 with x/net 0.62.0. |
+
+Alpine 3.24 retains main support but community support ended with 3.25 (released 3 December). See https://www.alpinelinux.org/releases/ and https://www.alpinelinux.org/posts/alpine-3.25.0-released/. The affected package floors are available in 3.25; verify actual resolution and compatibility locally. Coolify's PHP and runtime compatibility with the full branch upgrade requires functional acceptance. The other remediated provider selections and PostgreSQL major/version and extensions remain unchanged.
+
+### Outstanding applicability decision
+
+Scout attributed CVE-2020-24356 to `/usr/local/bin/cloudflared` (0.0.0-20261203143229-735442ba3f83+dirty). The previous Dockerfile already installs the hash-verified 2026.12.0 Linux release. Cloudflare's own advisory https://github.com/cloudflare/cloudflared/security/advisories/GHSA-hgwp-4vp4-qmm2 limits the issue to Windows versions before 2020.8.1. This is strong evidence of incorrect applicability, not an approved exception. Retain the raw report; verify the binary release and Linux platform and obtain explicit approval for any exact image/package/advisory-scoped applicability statement. This change neither adds an exclusion nor changes the zero-fixable-critical/high runtime gate. A remaining scanner attribution may therefore still block the next assessment.
+
+Build output is plain, candidate preparation checkpoints are validated against the same revision and inputs, and assessment progress, timeouts and per-image checkpoints are implemented. The new scope is 17 built candidates (seven platform and ten provider derivatives), 36 assessed references and 20 runtime references. The upstream Docker CLI becomes a build source, its new derivative a runtime. No tests, builds, scans or CI were executed for this change. Local build, assessment, retained attestations, licence review, compatibility and all operational/recovery verification remain required.

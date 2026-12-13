@@ -26,6 +26,7 @@ param(
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 . (Join-Path $PSScriptRoot 'infrastructure-lifecycle.ps1')
+. (Join-Path $PSScriptRoot 'desktop-preparation-checkpoint.ps1')
 Assert-DesktopInfrastructureEngine
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $revision=(git -C $root rev-parse HEAD).Trim()
@@ -67,6 +68,16 @@ try {
             & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath -ScannerTimeoutSeconds $ScannerTimeoutSeconds
             return
         }
+        $checkpointPath=Join-Path $generation 'preparation-inputs.json'
+        $checkpoint=@{revision=$revision;sourceLockHash=(Get-FileHash -LiteralPath $deps.ImageLock -Algorithm SHA256).Hash;pgBackRestVersion=$deps.PgBackRestVersion;jenaHash=(Get-FileHash -LiteralPath $deps.JenaArchive -Algorithm SHA512).Hash}
+        if (Test-Path -LiteralPath $checkpointPath) {
+            $previous=Get-Content -LiteralPath $checkpointPath -Raw | ConvertFrom-Json -AsHashtable
+            foreach ($name in $checkpoint.Keys) { if ($previous[$name] -cne $checkpoint[$name]) { throw "Preparation input differs: $name" } }
+        } else {
+            if (@(Get-ChildItem -LiteralPath $generation -Filter '*.completed.json').Count -or (Test-Path -LiteralPath (Join-Path $generation 'runtime-images.lock.json'))) { throw 'Existing checkpoints lack their original input record.' }
+            $checkpoint | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath "$checkpointPath.next" -Encoding utf8
+            [IO.File]::Move("$checkpointPath.next",$checkpointPath,$true)
+        }
         foreach ($name in $lock.Keys) {
             if ($name -like '*_IMAGE') { docker pull $lock[$name] | Out-Host }
         }
@@ -79,13 +90,13 @@ try {
         if ($pgBase -notmatch '^postgres:18-bookworm@sha256:[a-f0-9]{64}$') { throw 'Reviewed PostgreSQL base required.' }
         docker pull $pgBase | Out-Host
         # Unique candidate tags; refresh package indexes rather than reuse stale security layers.
-        docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'postgresBase.build.json') --build-arg "POSTGRES_BASE=$pgBase" --build-arg "GO_IMAGE=$($lock.GO_BUILD_IMAGE)" -t $candidatePostgresBase (Join-Path $root 'postgres/security') | Out-Host
-        docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'application.build.json') --build-arg "POSTGRES_BASE=$candidatePostgresBase" -t $candidateBase (Join-Path $root 'postgres') | Out-Host
-        docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'applicationBackup.build.json') --build-arg "POSTGRES_BASE=$candidateBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateApp (Join-Path $root 'desktop/backup') | Out-Host
-        docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'temporalBackup.build.json') --build-arg "POSTGRES_BASE=$candidatePostgresBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateTemporal (Join-Path $root 'desktop/backup') | Out-Host
-        docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'coolify.build.json') --build-arg "COOLIFY_BASE=$($lock.COOLIFY_IMAGE)" --build-arg "NODE_IMAGE=$($lock.NODE_BUILD_IMAGE)" --build-arg "GO_IMAGE=$($lock.GO_BUILD_IMAGE)" -t $candidateCoolify (Join-Path $root 'desktop/coolify') | Out-Host
-        docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'management.build.json') --build-arg "CLI_IMAGE=nuxt-layers/desktop-provider-docker-cli-image:clean-$revision" --build-arg "MANAGEMENT_BASE=$($lock.MANAGEMENT_BASE_IMAGE)" -t $candidateManagement (Join-Path $root 'desktop/management') | Out-Host
-        & (Join-Path $PSScriptRoot 'build-desktop-ontology-image.ps1') -ImageLock $deps.ImageLock -JenaArchive $deps.JenaArchive -ImageTag $candidateOntology -ContextRoot $generation -MetadataFile (Join-Path $generation 'ontology.build.json')
+        Invoke-DesktopCandidateBuild -CandidateName 'postgresBase' -CandidateTag $candidatePostgresBase -GenerationDirectory $generation -Build { docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'postgresBase.build.json') --build-arg "POSTGRES_BASE=$pgBase" --build-arg "GO_IMAGE=$($lock.GO_BUILD_IMAGE)" -t $candidatePostgresBase (Join-Path $root 'postgres/security') | Out-Host }
+        Invoke-DesktopCandidateBuild -CandidateName 'application' -CandidateTag $candidateBase -GenerationDirectory $generation -Build { docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'application.build.json') --build-arg "POSTGRES_BASE=$candidatePostgresBase" -t $candidateBase (Join-Path $root 'postgres') | Out-Host }
+        Invoke-DesktopCandidateBuild -CandidateName 'applicationBackup' -CandidateTag $candidateApp -GenerationDirectory $generation -Build { docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'applicationBackup.build.json') --build-arg "POSTGRES_BASE=$candidateBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateApp (Join-Path $root 'desktop/backup') | Out-Host }
+        Invoke-DesktopCandidateBuild -CandidateName 'temporalBackup' -CandidateTag $candidateTemporal -GenerationDirectory $generation -Build { docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'temporalBackup.build.json') --build-arg "POSTGRES_BASE=$candidatePostgresBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateTemporal (Join-Path $root 'desktop/backup') | Out-Host }
+        Invoke-DesktopCandidateBuild -CandidateName 'coolify' -CandidateTag $candidateCoolify -GenerationDirectory $generation -Build { docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'coolify.build.json') --build-arg "COOLIFY_BASE=$($lock.COOLIFY_IMAGE)" --build-arg "NODE_IMAGE=$($lock.NODE_BUILD_IMAGE)" --build-arg "GO_IMAGE=$($lock.GO_BUILD_IMAGE)" -t $candidateCoolify (Join-Path $root 'desktop/coolify') | Out-Host }
+        Invoke-DesktopCandidateBuild -CandidateName 'management' -CandidateTag $candidateManagement -GenerationDirectory $generation -Build { docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'management.build.json') --build-arg "CLI_IMAGE=nuxt-layers/desktop-provider-docker-cli-image:clean-$revision" --build-arg "MANAGEMENT_BASE=$($lock.MANAGEMENT_BASE_IMAGE)" -t $candidateManagement (Join-Path $root 'desktop/management') | Out-Host }
+        Invoke-DesktopCandidateBuild -CandidateName 'ontology' -CandidateTag $candidateOntology -GenerationDirectory $generation -Build { & (Join-Path $PSScriptRoot 'build-desktop-ontology-image.ps1') -ImageLock $deps.ImageLock -JenaArchive $deps.JenaArchive -ImageTag $candidateOntology -ContextRoot $generation -MetadataFile (Join-Path $generation 'ontology.build.json') }
         $buildEvidence=@{}
         foreach ($name in (@('postgresBase','application','applicationBackup','temporalBackup','coolify','management','ontology') + @((Get-DesktopPatchedProviders).Keys | ForEach-Object { "provider-$_" }))) {
             $metadata=Join-Path $generation "$name.build.json"

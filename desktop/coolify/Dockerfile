@@ -6,17 +6,19 @@ ARG GO_IMAGE=golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c1
 FROM ${GO_IMAGE} AS lfs
 ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOFLAGS=-mod=mod
 WORKDIR /src
-RUN git init . \
-    && git fetch --depth 1 https://github.com/git-lfs/git-lfs.git a662a6dbfedf706cfa9fc7a5b7bcc7ba2e2c8a65 \
-    && git checkout --detach FETCH_HEAD \
-    && test "$(git rev-parse HEAD)" = a662a6dbfedf706cfa9fc7a5b7bcc7ba2e2c8a65 \
-    && go get golang.org/x/net@v0.62.0 \
-    && go mod download && go mod verify \
+RUN git init upstream \
+    && git -C upstream fetch --depth 1 https://github.com/git-lfs/git-lfs.git refs/tags/v3.8.1 \
+    && git -C upstream checkout --detach FETCH_HEAD \
+    && test "$(git -C upstream rev-parse HEAD)" = a662a6dbfedf706cfa9fc7a5b7bcc7ba2e2c8a65 \
+    && cp upstream/git-lfs.go main.go \
+    && go mod init github.com/nuxt-layers/infrastructure/git-lfs-runtime \
+    && go get github.com/git-lfs/git-lfs/v3@v3.8.1 golang.org/x/net@v0.62.0 \
+    && go mod tidy && go mod download && go mod verify \
     && mkdir -p /out \
     && go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w -X github.com/git-lfs/git-lfs/v3/config.GitCommit=v3.8.1-security' -o /out/git-lfs . \
     && go version -m /out/git-lfs > /out/modules.txt \
     && grep -E 'dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]62[.]0[[:space:]]' /out/modules.txt \
-    && cp go.mod go.sum LICENSE.md /out/
+    && cp go.mod go.sum upstream/LICENSE.md /out/
 FROM ${NODE_IMAGE} AS node
 FROM ${COOLIFY_BASE}
 ARG TARGETARCH
