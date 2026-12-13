@@ -18,6 +18,7 @@ RUN --mount=type=bind,from=node-release,source=/node.tar.gz,target=/tmp/node.tar
     rm -rf /usr/local/lib/node_modules/npm; \
     tar -xz -f /tmp/node.tar.gz -C /usr/local --strip-components=1 node-v22.24.0-linux-x64/lib/node_modules/npm; \
     npm --version; \
+    npm pkg delete devDependencies; \
     npm pkg set 'overrides.proxy-addr=2.0.8' 'overrides.body-parser=1.20.9' 'overrides.zod=4.6.7' 'overrides.ws=8.23.0'; \
     rm -rf node_modules common/node_modules apps/*/node_modules package-lock.json; \
     npm install --package-lock-only --ignore-scripts --omit=dev --no-audit --no-fund; \
