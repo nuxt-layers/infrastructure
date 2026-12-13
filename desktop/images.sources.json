@@ -2,6 +2,7 @@
   "COOLIFY_IMAGE": "ghcr.io/coollabsio/coolify:4.7.10",
   "COOLIFY_POSTGRES_IMAGE": "postgres:15.20-alpine",
   "COOLIFY_REDIS_IMAGE": "valkey/valkey:7.2.17",
+  "MANAGEMENT_BASE_IMAGE": "debian:13-slim",
   "DOCKER_CLI_IMAGE": "docker:28.5.2-cli",
   "TRAEFIK_IMAGE": "traefik:v3.8.2",
   "COREDNS_IMAGE": "coredns/coredns:1.15.0",

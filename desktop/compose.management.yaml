@@ -92,6 +92,7 @@ services:
       context: ./management
       args:
         CLI_IMAGE: ${DOCKER_CLI_IMAGE:?Reviewed Docker CLI digest required}
+        MANAGEMENT_BASE: ${MANAGEMENT_BASE_IMAGE:-debian:13-slim}
     image: nuxt-layers/desktop-management:local
     pull_policy: build
     restart: unless-stopped

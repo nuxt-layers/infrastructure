@@ -34,7 +34,8 @@ if ($plan.images.ontology) {
 }
 # The first Temporal database startup executes this base directly.
 $pgBase=@(git -C $root show "$($plan.revision):postgres/extensions.lock" |
-    Where-Object { $_ -match '^postgres_base=' }) -replace '^postgres_base=',''
+    Where-Object { $_ -match '^postgres_base=' } |
+    ForEach-Object { $_ -replace '^postgres_base=','' })
 if ($pgBase.Count -ne 1 -or $pgBase[0] -notmatch '^postgres:18-bookworm@sha256:[a-f0-9]{64}$') { throw 'Prepared PostgreSQL base not identifiable.' }
 $references['POSTGRES_BASE']=$pgBase[0]
 if (-not $ReportRoot) { $ReportRoot=Join-Path (Split-Path -Parent $planPath) 'security' }

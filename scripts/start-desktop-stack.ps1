@@ -48,7 +48,63 @@ if (-not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
 & (Join-Path $PSScriptRoot 'start-desktop-management.ps1') -ImageLock $lockPath -AcceptManagementAuthority -AcceptManagementStorageMigration:$AcceptManagementStorageMigration -PreparedImages $PreparedDatabaseImages
 & (Join-Path $PSScriptRoot 'start-desktop-support.ps1') -ImageLock $lockPath -AcceptIngressTrustChange:$AcceptIngressTrustChange
 if ($JenaArchive) {
-    & (Join-Path $PSScriptRoot 'prepare-desktop-ontology.ps1') -ImageLock $lockPath -JenaArchive $JenaArchive
+    $ontologyArguments=@{ImageLock=$lockPath;JenaArchive=$JenaArchive}
+    if ($PreparedDatabaseImages) {
+        if ($PreparedDatabaseImages.ontology -notmatch '^sha256:[a-f0-9]{64}
+}
+$runtime = Get-Content -LiteralPath $ontology -Raw | ConvertFrom-Json
+if ($runtime.javaImage -ne $lock.JAVA_IMAGE -or $runtime.jenaSha512 -ne $lock.JENA_SHA512 -or $runtime.imageId -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Ontology runtime differs from reviewed lock.' }
+docker image inspect $runtime.imageId --format '{{.Id}}' | Out-Null
+if ($CoolifyApiToken) {
+    & (Join-Path $PSScriptRoot 'register-desktop-coolify-host.ps1') -ApiToken $CoolifyApiToken -ExpectedHostFingerprint $ExpectedManagementFingerprint -AcceptManagementAuthority
+    & (Join-Path $PSScriptRoot 'deploy-desktop-coolify-probe.ps1') -ApiToken $CoolifyApiToken -AcceptManagementAuthority
+}
+$maintenance = @{ImageLock=$lockPath;EnableDatabaseBackup=$true}
+if ($FileSourceDirectory) {
+    $maintenance.FileSourceDirectory=$FileSourceDirectory
+    $maintenance.FileRepositoryDirectory=$FileRepositoryDirectory
+    $maintenance.FilePasswordFile=$FilePasswordFile
+} elseif (Test-Path (Join-Path $base 'operations/maintenance.json')) {
+    $previous = Get-Content -LiteralPath (Join-Path $base 'operations/maintenance.json') -Raw | ConvertFrom-Json
+    if ($previous.fileBackup) {
+        $maintenance.FileSourceDirectory=$previous.fileBackup.sourceDirectory
+        $maintenance.FileRepositoryDirectory=$previous.fileBackup.repositoryDirectory
+        $maintenance.FilePasswordFile=$previous.fileBackup.passwordFile
+    }
+}
+if ($ObjectRepositoryDirectory -or $ObjectPasswordFile -or $AcceptObjectDowntime) {
+    if (-not ($ObjectRepositoryDirectory -and $ObjectPasswordFile -and $AcceptObjectDowntime)) { throw 'Object repository, password and downtime acknowledgement required.' }
+    $maintenance.ObjectRepositoryDirectory=$ObjectRepositoryDirectory
+    $maintenance.ObjectPasswordFile=$ObjectPasswordFile
+    $maintenance.AcceptObjectDowntime=$true
+    $maintenance.ObjectBackupHour=$ObjectBackupHour
+} elseif (Test-Path (Join-Path $base 'operations/maintenance.json')) {
+    $previous=Get-Content -LiteralPath (Join-Path $base 'operations/maintenance.json') -Raw | ConvertFrom-Json
+    if ($previous.objectBackup) {
+        $maintenance.ObjectRepositoryDirectory=$previous.objectBackup.repositoryDirectory
+        $maintenance.ObjectPasswordFile=$previous.objectBackup.passwordFile
+        $maintenance.AcceptObjectDowntime=$true
+        $maintenance.ObjectBackupHour=$previous.objectBackup.hour
+    }
+}
+& (Join-Path $PSScriptRoot 'register-desktop-maintenance.ps1') @maintenance
+& (Join-Path $PSScriptRoot 'start-desktop-token-maintenance.ps1')
+& (Join-Path $PSScriptRoot 'start-desktop-ingress-maintenance.ps1')
+& (Join-Path $PSScriptRoot 'prepare-desktop-object-maintenance.ps1')
+& (Join-Path $PSScriptRoot 'start-desktop-file-maintenance.ps1')
+& (Join-Path $PSScriptRoot 'verify-development.ps1')
+& (Join-Path $PSScriptRoot 'verify-desktop-support.ps1')
+& (Join-Path $PSScriptRoot 'get-desktop-status.ps1')
+Write-Host 'Persistent Desktop services and Docker-owned credential, ingress, database and configured backup maintenance provisioned. No Windows tasks registered.'
+$registrationPath=Join-Path $base 'management/registration.json'
+if (-not (Test-Path $registrationPath) -or -not (Get-Content -LiteralPath $registrationPath -Raw | ConvertFrom-Json).probeVerifiedAt) { Write-Warning 'Complete Coolify onboarding, management registration and deployment probe.' }
+if (-not $maintenance.FileSourceDirectory) { Write-Warning 'File backup scheduling is not configured: supply a protected independent repository and consistent export.' }
+if (-not $maintenance.ObjectRepositoryDirectory) { Write-Warning 'Automatic object snapshots not configured: approve independent repository, password and maintenance window.' }
+Write-Host 'Owner protocol, deployment, cross-scope and independent recovery acceptance remain required.'
+) { throw 'Prepared ontology image required.' }
+        $ontologyArguments.PreparedImageId=$PreparedDatabaseImages.ontology
+    }
+    & (Join-Path $PSScriptRoot 'prepare-desktop-ontology.ps1') @ontologyArguments
 }
 $runtime = Get-Content -LiteralPath $ontology -Raw | ConvertFrom-Json
 if ($runtime.javaImage -ne $lock.JAVA_IMAGE -or $runtime.jenaSha512 -ne $lock.JENA_SHA512 -or $runtime.imageId -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Ontology runtime differs from reviewed lock.' }
