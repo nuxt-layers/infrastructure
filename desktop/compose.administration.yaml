@@ -6,6 +6,7 @@ services:
       - --entrypoints.websecure.address=:8443
       - --providers.file.directory=/dynamic-config
       - --providers.file.watch=true
+      - --api=true
       - --api.dashboard=true
       - --api.insecure=false
       - --global.checknewversion=false
@@ -47,6 +48,8 @@ services:
     pull_policy: never
     restart: unless-stopped
     environment:
+      DEPLOYMENT_MODE: Web
+      VALKEY_ADMIN_MCP_ENABLED: "false"
       SERVER_BIND_HOST: "0.0.0.0"
       VALKEY_ADMIN_ALLOWED_WS_ORIGINS: "https://valkey-admin.development.test"
     networks: [administration]
@@ -66,6 +69,53 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
     pids_limit: 128
+    logging: *bounded
+  temporal-ui:
+    image: ${TEMPORAL_UI_IMAGE:?Assessed Temporal UI image required}
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      TEMPORAL_ADDRESS: temporal-frontend-relay:7233
+      TEMPORAL_TLS_CA: /client/ca.crt
+      TEMPORAL_TLS_CERT: /client/client.crt
+      TEMPORAL_TLS_KEY: /client/client.key
+      TEMPORAL_TLS_SERVER_NAME: temporal
+      TEMPORAL_TLS_ENABLE_HOST_VERIFICATION: "true"
+      TEMPORAL_DISABLE_WRITE_ACTIONS: "true"
+      TEMPORAL_DISABLE_NEWS_FETCH: "true"
+      TEMPORAL_NOTIFY_ON_NEW_VERSION: "false"
+      TEMPORAL_CORS_ORIGINS: https://temporal-ui.development.test
+      TEMPORAL_AUTH_ENABLED: "false"
+    volumes:
+      - "${DESKTOP_SUPPORT_DIR}/../development/temporal-security/ui-client:/client:ro"
+    networks: [temporal-ui-private]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    pids_limit: 128
+    logging: *bounded
+  temporal-ui-gateway:
+    image: ${TRAEFIK_IMAGE:?Assessed Traefik image required}
+    pull_policy: never
+    restart: unless-stopped
+    command: ["--entrypoints.ui.address=:8080", "--providers.file.directory=/ui-route", "--providers.file.watch=true", "--api=false", "--global.checknewversion=false", "--global.sendanonymoususage=false"]
+    volumes:
+      - "${DESKTOP_SUPPORT_DIR}/administration/gate:/operator-gate:ro"
+      - "${DESKTOP_SUPPORT_DIR}/../development/temporal-security/ui-gateway:/ui-route:ro"
+    networks: [administration, temporal-ui-private]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 64
+    logging: *bounded
+  temporal-frontend-relay:
+    image: ${TRAEFIK_IMAGE:?Assessed Traefik image required}
+    pull_policy: never
+    restart: unless-stopped
+    command: ["--entrypoints.frontend.address=:7233", "--providers.file.filename=/relay.yaml", "--api=false", "--global.checknewversion=false", "--global.sendanonymoususage=false"]
+    volumes: ["./administration/temporal-frontend-relay.yaml:/relay.yaml:ro"]
+    networks: [temporal-ui-private, application]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    pids_limit: 64
     logging: *bounded
   application-relay:
     image: ${TRAEFIK_IMAGE:?Assessed Traefik image required}
@@ -102,6 +152,8 @@ services:
     logging: *bounded
 networks:
   administration:
+    internal: true
+  temporal-ui-private:
     internal: true
   application:
     external: true

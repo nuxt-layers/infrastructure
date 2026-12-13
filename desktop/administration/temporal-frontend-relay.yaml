@@ -1,0 +1,10 @@
+tcp:
+  routers:
+    frontend:
+      entryPoints: [frontend]
+      rule: "HostSNI(`*`)"
+      service: frontend
+  services:
+    frontend:
+      loadBalancer:
+        servers: [{address: "temporal:7233"}]

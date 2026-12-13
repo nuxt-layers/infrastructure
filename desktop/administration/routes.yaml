@@ -48,6 +48,11 @@ http:
       service: operator-mailpit
       middlewares: [operator-auth]
       tls: {options: route-mailpit}
+    operator-temporal:
+      rule: "Host(`temporal-ui.development.test`)"
+      entryPoints: [websecure]
+      service: operator-temporal
+      tls: {options: route-temporal-ui}
   middlewares:
     operator-auth:
       basicAuth:
@@ -55,6 +60,9 @@ http:
         removeHeader: true
         realm: Nuxt Layers infrastructure operators
   services:
+    operator-temporal:
+      loadBalancer:
+        servers: [{url: "http://temporal-ui-gateway:8080"}]
     operator-mailpit:
       loadBalancer:
         servers: [{url: "http://mailpit-backend:8025"}]
