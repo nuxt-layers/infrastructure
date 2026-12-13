@@ -4,6 +4,7 @@
 param([switch]$AcceptLocalResidualRisk,[string]$ImageLock,[System.Collections.IDictionary]$PreparedDatabaseImages)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 & (Join-Path $PSScriptRoot 'setup-local-windows.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = 'nuxt-layers-development'
@@ -26,12 +27,13 @@ if (-not (Test-Path $dir)) {
     # direct startup only where the previous lock lacks a current server.
     if ($selected -and $selected.TEMPORAL_SERVER_IMAGE) {
         foreach ($key in @('TEMPORAL_SERVER_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE')) {
-            if ($selected[$key] -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw "Reviewed image required: $key" }
+            Assert-DesktopRuntimeImage $selected[$key] $key
         }
-        if ($selected.NGINX_IMAGE -notmatch '^nginx:1\.30\.9-alpine@sha256:[a-f0-9]{64}$') { throw 'Reviewed JWKS image required.' }
+        Assert-DesktopRuntimeImage $selected.NGINX_IMAGE 'NGINX_IMAGE' 'nginx:1.30.9-alpine'
         if (-not $PreparedDatabaseImages -or (docker image inspect nuxt-layers/postgres-extended:pg18-dev --format '{{.Id}}').Trim() -ne $PreparedDatabaseImages.application) { throw 'Fresh current profile requires the prepared application image; use install-infrastructure.ps1.' }
         if ($PreparedDatabaseImages.postgresBase -notmatch '^sha256:[a-f0-9]{64}$' -or (docker image inspect nuxt-layers/postgres-base:local --format '{{.Id}}').Trim() -ne $PreparedDatabaseImages.postgresBase) { throw 'Prepared PostgreSQL base required for initial Temporal database.' }
-        if ($selected.TEMPORAL_SERVER_IMAGE -notmatch '^temporalio/server:1\.32\.3@sha256:[a-f0-9]{64}$' -or $selected.TEMPORAL_ADMIN_IMAGE -notmatch '^temporalio/admin-tools:1\.32\.3@sha256:[a-f0-9]{64}$') { throw 'Unsupported fresh Temporal schema selection.' }
+        Assert-DesktopRuntimeImage $selected.TEMPORAL_SERVER_IMAGE 'TEMPORAL_SERVER_IMAGE' 'temporalio/server:1.32.3'
+        Assert-DesktopRuntimeImage $selected.TEMPORAL_ADMIN_IMAGE 'TEMPORAL_ADMIN_IMAGE' 'temporalio/admin-tools:1.32.3'
     }
     $null = New-Item -ItemType Directory -Path $dir
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -117,6 +119,11 @@ foreach ($name in $expected.Keys) {
         if ($service.image -ne $tag -or -not @(docker image ls --filter "reference=$tag" --format '{{.ID}}').Count) { throw "Backup-enabled database image missing: $name" }
     } elseif ($name -eq 'postgres-temporal' -and $service.image -eq 'nuxt-layers/postgres-base:local') {
         if (-not $PreparedDatabaseImages -or (docker image inspect $service.image --format '{{.Id}}').Trim() -ne $PreparedDatabaseImages.postgresBase) { throw 'Prepared Temporal database base identity differs.' }
+    } elseif ($current -and $name -in @('temporal','jwks')) {
+        $role=if ($name -eq 'temporal') {'TEMPORAL_SERVER_IMAGE'} else {'NGINX_IMAGE'}
+        $ref=if ($name -eq 'temporal') {$current.image} else {$current.nginx}
+        if ($service.image -cne $ref) { throw 'Current provider reference differs from installed profile.' }
+        Assert-DesktopRuntimeImage $ref $role
     } elseif ($name -ne 'postgres-app' -and $service.image -notmatch '@sha256:[a-f0-9]{64}$') { throw "Unpinned image: $name" }
 }
 Remove-Variable rendered
@@ -128,16 +135,16 @@ if (-not $imageIds.Count) {
 }
 & (Join-Path $PSScriptRoot 'verify-development.ps1') -PolicyOnly
 if ((Test-Path (Join-Path $dir 'state/temporal-ready')) -and 'nuxt-layers-development_temporal_data' -notin $existingVolumes) { throw 'Temporal marker exists without its data volume; reconcile before startup.' }
-Invoke-Docker @compose up -d --wait postgres-app postgres-temporal
-if ($secureTemporal) { Invoke-Docker @compose up -d --wait jwks }
+Invoke-Docker @compose up -d --pull never --no-build --wait postgres-app postgres-temporal
+if ($secureTemporal) { Invoke-Docker @compose up -d --pull never --no-build --wait jwks }
 . (Join-Path $PSScriptRoot 'desktop-object-guard.ps1')
 $shared=Enter-DesktopObjectGuard $dir
 try {
     if (Test-Path -LiteralPath (Join-Path $dir 'object-backup-restart-pending.json')) { throw 'Reconcile previous manual object restart intent first.' }
-    if ($current) { Invoke-Docker @compose up -d seaweedfs mailpit } else { Invoke-Docker @compose up -d temporal seaweedfs mailpit }
+    if ($current) { Invoke-Docker @compose up -d --pull never --no-build seaweedfs mailpit } else { Invoke-Docker @compose up -d --pull never --no-build temporal seaweedfs mailpit }
 } finally { Exit-DesktopObjectGuard $shared }
 & (Join-Path $PSScriptRoot 'initialise-development-temporal.ps1') -ConfigDirectory $dir -Authenticated:$secureTemporal
-if ($current) { Invoke-Docker @compose up -d temporal }
+if ($current) { Invoke-Docker @compose up -d --pull never --no-build temporal }
 if ($secureTemporal) { & (Join-Path $PSScriptRoot 'invoke-desktop-temporal-admin.ps1') -Namespace default -Operation Ensure }
 & (Join-Path $PSScriptRoot 'verify-development.ps1')
 Invoke-Docker @compose ps

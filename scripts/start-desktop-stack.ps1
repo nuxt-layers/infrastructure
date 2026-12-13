@@ -12,13 +12,14 @@ param([Parameter(Mandatory)][string]$ImageLock,
       [switch]$AcceptObjectDowntime,[ValidateRange(0,23)][int]$ObjectBackupHour=3)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if (@(Get-ScheduledTask -TaskName 'NuxtLayers-Desktop-*' -ErrorAction SilentlyContinue).Count) { throw 'Retire legacy Windows maintenance tasks before provisioning.' }
 if (-not $AcceptLocalResidualRisk -or -not $AcceptManagementAuthority) { throw 'Both explicit local risk acknowledgements are required.' }
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:COMPOSE_FILE -or $env:COMPOSE_PROJECT_NAME -or $env:COMPOSE_PROFILES -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Unmodified Docker Desktop Linux engine required.' }
 $lockPath = (Resolve-Path -LiteralPath $ImageLock).Path
 $lock = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json -AsHashtable
 foreach ($name in @('COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','DOCKER_CLI_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','JAVA_IMAGE','RESTIC_IMAGE','TEMPORAL_ADMIN_IMAGE','AWS_CLI_IMAGE')) {
-    if ($lock[$name] -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw "Reviewed image required: $name" }
+    Assert-DesktopRuntimeImage $lock[$name] $name
 }
 if ($lock.JENA_SHA512 -notmatch '^[a-fA-F0-9]{128}$') { throw 'Reviewed Jena archive hash required.' }
 $base = Join-Path $env:LOCALAPPDATA 'NuxtLayers'

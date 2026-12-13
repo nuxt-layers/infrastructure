@@ -3,8 +3,9 @@
 param([Parameter(Mandatory)][string]$ImageLock,[switch]$AcceptManagementAuthority,[switch]$AcceptManagementStorageMigration,[System.Collections.IDictionary]$PreparedImages)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if (-not $AcceptManagementAuthority) { throw 'Coolify management has Docker daemon authority; explicit acceptance required.' }
-foreach ($name in @('DOCKER_HOST','DOCKER_CONTEXT','COMPOSE_FILE','COMPOSE_PROFILES','COMPOSE_PROJECT_NAME','DESKTOP_CONFIG_DIR','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','DOCKER_CLI_IMAGE','MANAGEMENT_BASE_IMAGE','COOLIFY_DB_PASSWORD','COOLIFY_REDIS_PASSWORD')) {
+foreach ($name in @('DOCKER_HOST','DOCKER_CONTEXT','COMPOSE_FILE','COMPOSE_PROFILES','COMPOSE_PROJECT_NAME','DESKTOP_CONFIG_DIR','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','DOCKER_CLI_IMAGE','MANAGEMENT_BASE_IMAGE','NODE_BUILD_IMAGE','COOLIFY_DB_PASSWORD','COOLIFY_REDIS_PASSWORD')) {
     if (Test-Path "Env:$name") { throw "Unset $name before provisioning." }
 }
 if ((docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
@@ -14,8 +15,9 @@ $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\management'
 $lock = Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
 $names = @('COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','DOCKER_CLI_IMAGE')
 if ($lock.MANAGEMENT_BASE_IMAGE -or $PreparedImages) { $names += 'MANAGEMENT_BASE_IMAGE' }
+if ($lock.NODE_BUILD_IMAGE -or $PreparedImages) { $names += 'NODE_BUILD_IMAGE' }
 foreach ($name in $names) {
-    if ($lock[$name] -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw "Reviewed immutable image required: $name" }
+    Assert-DesktopRuntimeImage $lock[$name] $name
 }
 function New-Secret { [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() }
 $volumes = @(docker volume ls --filter "label=com.docker.compose.project=$project" --format '{{.Name}}')
@@ -57,7 +59,7 @@ foreach ($name in $expected.Keys) {
     })
     if ($actual.Count -ne $expected[$name].Count -or ($actual.Count -and (Compare-Object $actual $expected[$name]))) { throw "Unexpected ports: $name" }
     if ($name -eq 'coolify') {
-        if ($s.image -ne 'nuxt-layers/desktop-coolify:local' -or $s.build.args.COOLIFY_BASE -ne $lock.COOLIFY_IMAGE -or $s.environment.NUXT_LAYERS_DESKTOP_SHARED_DAEMON -ne '1' -or $s.environment.APP_ENV -ne 'production') { throw 'Coolify derivative does not match reviewed base or local translation policy.' }
+        if ($s.image -ne 'nuxt-layers/desktop-coolify:local' -or $s.build.args.COOLIFY_BASE -ne $lock.COOLIFY_IMAGE -or ($lock.NODE_BUILD_IMAGE -and $s.build.args.NODE_IMAGE -ne $lock.NODE_BUILD_IMAGE) -or $s.environment.NUXT_LAYERS_DESKTOP_SHARED_DAEMON -ne '1' -or $s.environment.APP_ENV -ne 'production') { throw 'Coolify derivative does not match reviewed base or local translation policy.' }
     } elseif ($name -eq 'management-host') {
         if ($s.build.args.CLI_IMAGE -ne $lock.DOCKER_CLI_IMAGE -or ($lock.MANAGEMENT_BASE_IMAGE -and $s.build.args.MANAGEMENT_BASE -ne $lock.MANAGEMENT_BASE_IMAGE)) { throw 'Management base or CLI differs from the reviewed lock.' }
     } elseif ($s.image -ne $lock[@{postgres='COOLIFY_POSTGRES_IMAGE';redis='COOLIFY_REDIS_IMAGE'}[$name]]) { throw 'Image lock differs from persisted configuration; explicit upgrade required.' }
@@ -69,9 +71,11 @@ if ($PreparedImages) {
         $tag=if ($name -eq 'coolify') {'nuxt-layers/desktop-coolify:local'}else{'nuxt-layers/desktop-management:local'}
         if ($PreparedImages[$name] -notmatch '^sha256:[a-f0-9]{64}$' -or (docker image inspect $tag --format '{{.Id}}').Trim() -ne $PreparedImages[$name]) { throw 'Prepared management image mismatch.' }
     }
-} else { docker @compose build coolify management-host }
+} else {
+    foreach ($tag in @('nuxt-layers/desktop-coolify:local','nuxt-layers/desktop-management:local')) { docker image inspect $tag --format '{{.Id}}' | Out-Null }
+}
 & (Join-Path $PSScriptRoot 'prepare-desktop-management-data.ps1') -ImageLock $ImageLock -AcceptManagementAuthority -AcceptManagementStorageMigration:$AcceptManagementStorageMigration
-docker @compose up -d --no-build --wait --wait-timeout 300
+docker @compose up -d --no-build --pull never --wait --wait-timeout 300
 # Only the public host identity is read back; never print private credentials.
 docker @compose exec -T management-host ssh-keygen -l -f /host-keys/ssh_host_ed25519_key.pub
 Write-Host 'Management containers started. Coolify onboarding and SSH registration require operator verification.'

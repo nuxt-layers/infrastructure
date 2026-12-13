@@ -3,6 +3,7 @@
 param([Parameter(Mandatory)][string]$ConfigDirectory,[switch]$Authenticated)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 if ((docker context show).Trim() -ne 'desktop-linux') { throw 'Docker Desktop Linux context required.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $compose = @('compose','--project-name','nuxt-layers-development','--env-file',(Join-Path $ConfigDirectory 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml'))
@@ -29,8 +30,7 @@ try {
             $schema = if ($target -eq 'temporal') { 'temporal' } else { 'visibility' }
             if ($current) {
                 $admin=Get-Content -Raw -LiteralPath (Join-Path $ConfigDirectory 'temporal-security/admin-image')
-                if ($admin -notmatch '^temporalio/admin-tools:1\.32\.3@sha256:[a-f0-9]{64}$') { throw 'Matching current schema tool required.' }
-                docker pull $admin | Out-Null
+                Ensure-DesktopRuntimeImage $admin 'TEMPORAL_ADMIN_IMAGE' 'temporalio/admin-tools:1.32.3'
                 # Migration password crosses stdin only; no CLI argument or Docker environment.
                 & docker @compose exec -T postgres-temporal printenv H1_MIGRATION | docker run --rm -i --pull never --network nuxt-layers-development_persistence --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges --entrypoint /bin/sh $admin -ec 'IFS= read -r SQL_PASSWORD; test -n "$SQL_PASSWORD"; export SQL_PASSWORD; temporal-sql-tool --plugin postgres12 --ep postgres-temporal -p 5432 -u temporal_migration --db "$1" setup-schema -v 0.0; temporal-sql-tool --plugin postgres12 --ep postgres-temporal -p 5432 -u temporal_migration --db "$1" update-schema -d "/etc/temporal/schema/postgresql/v12/$2/versioned"' sh $target $schema
             } else {
