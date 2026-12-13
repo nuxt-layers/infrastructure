@@ -46,6 +46,9 @@ try {
     if ([TimeZoneInfo]::TryConvertWindowsIdToIanaId($zone,[ref]$iana)) { $zone=$iana }
     if ($zone -notmatch '^[a-zA-Z0-9_+/-]+$') { throw 'Unsupported local time zone.' }
     $profile=[ordered]@{repository=$sources['/backup'];password=$sources['/run/backup-password'];resticImage=$lock.RESTIC_IMAGE;hour=[int]$o.hour;timeZone=$zone}
+    . (Join-Path $PSScriptRoot 'desktop-backup-retention.ps1')
+    $retention=Get-DesktopResticRetention $dir Objects
+    if ($retention) { $profile.retentionDays=$retention.days; $profile.retentionMinimum=$retention.minimum }
     $json=$profile | ConvertTo-Json -Compress
     if (Test-Path -LiteralPath $profilePath) {
         if ((Get-Content -LiteralPath $profilePath -Raw).Trim() -cne $json) { throw 'Object profile changed; explicitly reconcile existing schedule before replacement.' }

@@ -9,6 +9,15 @@ case "${DESKTOP_BACKUP_SCOPE:-}" in
     temporal) key=temporalDays ;;
     *) exit 1 ;;
 esac
+# Mutually exclude isolated recovery reading this repository. A stale guard
+# fails safe; never remove another operation's guard automatically.
+guard=/backup/.nuxt-layers-retention.guard
+if ! mkdir "$guard"; then
+    echo 'Retention deferred: recovery or expiry guard unavailable.'
+    exit 0
+fi
+trap 'rmdir "$guard"' EXIT
+trap 'exit 1' HUP INT TERM
 # A repository-wide hold protects every chain, including archived WAL.
 [ ! -e /backup/.nuxt-layers-retention-hold ] || { echo 'Retention held; no expiry performed.'; exit 0; }
 days=$(jq -er --arg key "$key" 'select(.schemaVersion==1) | .[$key] | select(type=="number" and floor==. and .>=1 and .<=3650)' "$policy")

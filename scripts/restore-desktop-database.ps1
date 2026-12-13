@@ -26,6 +26,8 @@ if ($external) {
     Assert-NoLegacyDesktopProfile $dir
     $guard=[IO.File]::Open((Join-Path $dir 'backrest.lock'),'OpenOrCreate','ReadWrite','None')
 }
+$retentionGuard=$null
+$recovered=$false
 try {
     $kind = if ($Scope -eq 'Application') { 'app' } else { 'temporal' }
     $user = if ($Scope -eq 'Application') { 'nuxt_bootstrap' } else { 'temporal_bootstrap' }
@@ -42,6 +44,15 @@ try {
         $secret=Join-Path $dir "backrest/$kind-password"
         if (-not (Test-Path -LiteralPath $secret -PathType Leaf)) { throw 'Backup credentials unavailable.' }
         $repositories=Get-DesktopBackupRepositories $dir
+        if ($repositories) {
+            . (Join-Path $PSScriptRoot 'desktop-backup-retention.ps1')
+            if (Get-DesktopBackupRetention $dir) {
+                $candidate=Join-Path $repositories[$kind] '.nuxt-layers-retention.guard'
+                # Create exclusively. Do not take over an expiry or abandoned restore guard.
+                New-Item -ItemType Directory -Path $candidate -ErrorAction Stop | Out-Null
+                $retentionGuard=$candidate
+            }
+        }
         if ($repositories) { $repositoryMount="type=bind,src=$($repositories[$kind]),dst=/backup,readonly" }
         else {
             docker volume inspect $repo --format '{{.Name}}' | Out-Null
@@ -70,6 +81,14 @@ try {
     }
     if (-not $ready) { throw "Restore did not reach consistency; preserve isolated container $target and inspect it." }
     docker exec -u postgres $target psql -X -At -U $user -d postgres -v ON_ERROR_STOP=1 -c "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname"
+    $recovered=$true
     Write-Host "Recovered consistent snapshot in isolated container and volume $target. Owner logical verification required. No live database changed or promoted."
     Write-Host "After acceptance, stop and explicitly remove the isolated container and volume: docker rm -f $target; docker volume rm $target"
-} finally { $guard.Dispose() }
+} finally {
+    try {
+        if ($retentionGuard) {
+            if ($recovered) { Remove-Item -LiteralPath $retentionGuard -ErrorAction Stop }
+            else { Write-Warning 'Recovery did not finish; expiry remains blocked by the repository guard. Reconcile the isolated restore before releasing it.' }
+        }
+    } finally { $guard.Dispose() }
+}

@@ -74,6 +74,11 @@ try {
                 Remove-Item -LiteralPath $marker -Force
             }
         } finally { Remove-Item -LiteralPath $stage -Recurse -Force }
+        . (Join-Path $PSScriptRoot 'desktop-backup-retention.ps1')
+        $retention=Get-DesktopResticRetention $dir Objects
+        if ($retention -and -not (Test-Path -LiteralPath (Join-Path $repo '.nuxt-layers-retention-hold'))) {
+            Restic $rwRepo @('forget','--tag',$tag,'--group-by','paths','--keep-within',"$($retention.days)d",'--keep-last',"$($retention.minimum)",'--keep-tag','protected','--prune')
+        }
         Write-Host 'Encrypted stopped-provider object snapshot completed; restoration and owner-level integrity remain unverified.'
         return
     }
@@ -82,8 +87,8 @@ try {
     if ($target -in @(docker volume ls --format '{{.Name}}') -or $target -in @(docker ps -a --format '{{.Names}}')) { throw 'Restore identifier already exists.' }
     docker volume create --label 'nuxt-layers.scope=isolated-object-restore' $target | Out-Null
     $selection = if ($Snapshot) { $Snapshot } else { 'latest' }
-    $mounts = $roRepo + @('--mount',"type=volume,src=$target,dst=/restore")
-    Restic $mounts @('--no-lock','restore',$selection,'--tag',$tag,'--target','/restore','--verify')
+    $mounts = $rwRepo + @('--mount',"type=volume,src=$target,dst=/restore")
+    Restic $mounts @('restore',$selection,'--tag',$tag,'--target','/restore','--verify')
     $manifest = (docker run --rm --network none --read-only --mount "type=volume,src=$target,dst=/restore,readonly" --entrypoint sh $lock.DOCKER_CLI_IMAGE -ec 'test -d /restore/objects; test -s /restore/metadata/s3.json; cat /restore/metadata/manifest.json' | Out-String) | ConvertFrom-Json
     if ($manifest.format -ne 'seaweedfs-cold-v1' -or $manifest.image -notmatch '^chrislusf/seaweedfs:[a-zA-Z0-9._-]+@sha256:[a-f0-9]{64}$') { throw 'Unsupported restored provider manifest; retain isolated volume.' }
     docker image inspect $manifest.image --format '{{.Id}}' | Out-Null
