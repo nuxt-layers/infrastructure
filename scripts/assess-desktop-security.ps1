@@ -44,6 +44,11 @@ if ($pgBase.Count -ne 1 -or $pgBase[0] -notmatch '^postgres:18-bookworm@sha256:[
 $references['POSTGRES_BASE']=$pgBase[0]
 # Raw sources that never execute in a new installation remain fully inventoried.
 $buildOnly=if ($plan.images.postgresBase -and $plan.images.ontology) {@('POSTGRES_BASE','GO_BUILD_IMAGE','MANAGEMENT_BASE_IMAGE','COOLIFY_IMAGE','JAVA_IMAGE')} else {@()}
+if ($plan.runtimeLock) {
+    $providers=Get-PreparedProviderReferences $plan
+    foreach ($name in $providers.Keys) { $references[$name]=$providers[$name] }
+    $buildOnly=Get-DesktopBuildOnlyRoles
+}
 if (-not $ReportRoot) { $ReportRoot=Join-Path (Split-Path -Parent $planPath) 'security' }
 $null=New-Item -ItemType Directory -Force -Path $ReportRoot
 $ReportRoot=(Resolve-Path -LiteralPath $ReportRoot).Path
@@ -96,11 +101,11 @@ $summary=[ordered]@{
     schemaVersion=1;revision=$plan.revision;preparedPlanHash=(Get-FileHash -LiteralPath $planPath -Algorithm SHA256).Hash
     lockHash=$plan.lockHash;assessedAt=[datetimeoffset]::UtcNow.ToString('o')
     scope='Prepared runtime and upstream source images; build-source findings require separate review and are not a runtime pass.'
-    missingPreparedOntology=(-not [bool]$plan.images.ontology);missingPreparedPostgresBase=(-not [bool]$plan.images.postgresBase)
-    state=if ($blocked.Count) { 'blocked' } else { 'scan-complete-review-required' }
+    missingPreparedOntology=(-not [bool]$plan.images.ontology);missingPreparedPostgresBase=(-not [bool]$plan.images.postgresBase);missingPreparedProviders=(-not [bool]$plan.runtimeLock)
+    state=if ($blocked.Count -or -not $plan.runtimeLock -or -not $plan.images.postgresBase -or -not $plan.images.ontology) { 'blocked' } else { 'scan-complete-review-required' }
     images=$results
 }
 $summary | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $directory 'summary.json') -Encoding utf8
 $results | Select-Object name,imageId,state | Format-Table -AutoSize | Out-Host
-if ($blocked.Count) { throw "Security assessment blocked for $($blocked.Count) image(s); see $directory." }
+if ($summary.state -eq 'blocked') { throw "Security assessment blocked for $($blocked.Count) image(s); see $directory." }
 Write-Host 'No fixable critical/high findings reported for assessed runtime images; build-source findings remain visible. Residual CVEs, licences, provenance, execution authority and complete runtime coverage still require review.'

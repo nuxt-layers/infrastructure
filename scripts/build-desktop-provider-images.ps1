@@ -11,7 +11,10 @@ $PSNativeCommandUseErrorActionPreference=$true
 . (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 Assert-DesktopInfrastructureEngine
 $source=Get-Content -Raw -LiteralPath $ImageLock | ConvertFrom-Json -AsHashtable
-$runtime=$source.Clone()
+$runtime=[ordered]@{}
+foreach ($key in $source.Keys) { $runtime[$key]=$source[$key] }
+$path=Join-Path $Generation 'runtime-images.lock.json'
+if (Test-Path -LiteralPath $path) { throw 'Prepared runtime lock already exists; reconcile interrupted preparation explicitly.' }
 $context=Join-Path $PSScriptRoot '../desktop/security'
 foreach ($role in (Get-DesktopPatchedProviders).Keys) {
     $kind=(Get-DesktopPatchedProviders)[$role]
@@ -29,8 +32,6 @@ foreach ($role in (Get-DesktopPatchedProviders).Keys) {
     $runtime[$role]=Get-LocalInfrastructureImageId $tag
     Assert-DesktopRuntimeImage $runtime[$role] $role
 }
-$path=Join-Path $Generation 'runtime-images.lock.json'
-if (Test-Path -LiteralPath $path) { throw 'Prepared runtime lock already exists; reconcile interrupted preparation explicitly.' }
 $runtime | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$path.next" -Encoding utf8
 [IO.File]::Move("$path.next",$path)
 return $path

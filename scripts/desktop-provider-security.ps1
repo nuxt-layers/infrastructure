@@ -33,3 +33,33 @@ function Ensure-DesktopRuntimeImage {
     Assert-DesktopRuntimeImage $Reference $Role $LegacyPrefix
     if ($Reference -notmatch '^sha256:') { docker pull $Reference | Out-Null }
 }
+
+# Verify that the runtime lock replaces only the explicitly reviewed provider roles.
+function Get-PreparedProviderReferences {
+    param([System.Collections.IDictionary]$Plan)
+    if (-not $Plan.runtimeLock -or $Plan.runtimeLockHash -ne (Get-FileHash -LiteralPath $Plan.runtimeLock -Algorithm SHA256).Hash) { throw 'Prepared runtime lock missing or changed.' }
+    $source=Get-Content -Raw -LiteralPath $Plan.imageLock | ConvertFrom-Json -AsHashtable
+    $runtime=Get-Content -Raw -LiteralPath $Plan.runtimeLock | ConvertFrom-Json -AsHashtable
+    $patched=Get-DesktopPatchedProviders
+    if ($source.Count -ne $runtime.Count) { throw 'Runtime lock key count differs.' }
+    $references=[ordered]@{}
+    foreach ($name in $source.Keys) {
+        if (-not $runtime.Contains($name)) { throw "Runtime lock key missing: $name" }
+        if (-not $patched.Contains($name)) {
+            if ($source[$name] -cne $runtime[$name]) { throw "Unexpected runtime lock substitution: $name" }
+            continue
+        }
+        $id=$runtime[$name]
+        if ($id -notmatch '^sha256:[a-f0-9]{64}$') { throw "Prepared derivative required: $name" }
+        Assert-DesktopRuntimeImage $id $name
+        $base=if ($patched[$name] -eq 'powershell') {$source.POWERSHELL_BASE_IMAGE} else {$source[$name]}
+        $actual=(docker image inspect --format '{{index .Config.Labels "org.nuxt-layers.desktop.source"}}' $id | Out-String).Trim()
+        if ($base -cne $actual) { throw "Provider source identity differs: $name" }
+        $references["provider-$name"]=$id
+    }
+    foreach ($name in $patched.Keys) { if (-not $references.Contains("provider-$name")) { throw "Missing prepared provider: $name" } }
+    return $references
+}
+function Get-DesktopBuildOnlyRoles {
+    @('POSTGRES_BASE','GO_BUILD_IMAGE','MANAGEMENT_BASE_IMAGE','COOLIFY_IMAGE','JAVA_IMAGE','NODE_BUILD_IMAGE','POWERSHELL_BASE_IMAGE') + @((Get-DesktopPatchedProviders).Keys)
+}

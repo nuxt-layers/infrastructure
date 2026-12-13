@@ -1,3 +1,4 @@
+. (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
 # Shared operator boundary; no operation is performed on import.
 function Assert-DesktopInfrastructureEngine {
     foreach ($name in @('DOCKER_HOST','DOCKER_CONTEXT','COMPOSE_FILE','COMPOSE_PROFILES','COMPOSE_PROJECT_NAME','COMPOSE_ENV_FILES')) {
@@ -75,7 +76,7 @@ function Assert-PreparedSecurityReview {
         $assessment.preparedPlanHash -ne (Get-FileHash -LiteralPath $planPath -Algorithm SHA256).Hash -or
         $assessment.lockHash -ne $plan.lockHash -or
         $plan.lockHash -ne (Get-FileHash -LiteralPath $plan.imageLock -Algorithm SHA256).Hash -or
-        $assessment.state -ne 'scan-complete-review-required' -or $assessment.missingPreparedOntology -ne $false -or $assessment.missingPreparedPostgresBase -ne $false) {
+        $assessment.state -ne 'scan-complete-review-required' -or $assessment.missingPreparedOntology -ne $false -or $assessment.missingPreparedPostgresBase -ne $false -or $assessment.missingPreparedProviders -ne $false) {
         throw 'Security assessment does not cover this exact prepared plan.'
     }
     $observed=[datetimeoffset]::Parse([string]$assessment.assessedAt)
@@ -103,8 +104,10 @@ function Assert-PreparedSecurityReview {
         ForEach-Object { $_ -replace '^postgres_base=','' })
     if ($pgBase.Count -ne 1 -or $pgBase[0] -notmatch '^postgres:18-bookworm@sha256:[a-f0-9]{64}$') { throw 'Reviewed PostgreSQL base required.' }
     $expected['POSTGRES_BASE']=$pgBase[0]
-    $buildOnly=@('POSTGRES_BASE','GO_BUILD_IMAGE','MANAGEMENT_BASE_IMAGE','COOLIFY_IMAGE','JAVA_IMAGE')
-    foreach ($name in @('postgresBase','application','applicationBackup','temporalBackup','coolify','management','ontology')) {
+    $providers=Get-PreparedProviderReferences $plan
+    foreach ($name in $providers.Keys) { $expected[$name]=$providers[$name] }
+    $buildOnly=Get-DesktopBuildOnlyRoles
+    foreach ($name in (@('postgresBase','application','applicationBackup','temporalBackup','coolify','management','ontology') + @($providers.Keys))) {
         $path=Join-Path (Split-Path -Parent $planPath) "$name.build.json"
         if ($plan.buildEvidence[$name] -notmatch '^[a-fA-F0-9]{64}$' -or $plan.buildEvidence[$name] -ne (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash) { throw "Build metadata missing or changed: $name" }
     }

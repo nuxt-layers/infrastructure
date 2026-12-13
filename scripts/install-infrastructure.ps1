@@ -49,7 +49,7 @@ try {
     if ($Stage -eq 'Prepare') {
         $deps=& (Join-Path $PSScriptRoot 'prepare-desktop-dependencies.ps1') -Destination (Join-Path $generation 'inputs')
         $lock=Get-Content -Raw -LiteralPath $deps.ImageLock | ConvertFrom-Json -AsHashtable
-        foreach ($key in @('TEMPORAL_SERVER_IMAGE','TEMPORAL_ADMIN_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','RESTIC_IMAGE','DOCKER_CLI_IMAGE','MANAGEMENT_BASE_IMAGE','GO_BUILD_IMAGE','NGINX_IMAGE','MAINTENANCE_IMAGE')) {
+        foreach ($key in @('TEMPORAL_SERVER_IMAGE','TEMPORAL_ADMIN_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE','COOLIFY_IMAGE','COOLIFY_POSTGRES_IMAGE','COOLIFY_REDIS_IMAGE','TRAEFIK_IMAGE','COREDNS_IMAGE','RESTIC_IMAGE','DOCKER_CLI_IMAGE','MANAGEMENT_BASE_IMAGE','GO_BUILD_IMAGE','NODE_BUILD_IMAGE','POWERSHELL_BASE_IMAGE','NGINX_IMAGE','MAINTENANCE_IMAGE')) {
             if ($lock[$key] -notmatch '@sha256:[a-f0-9]{64}$') { throw "Reviewed digest required: $key" }
         }
         if (Test-Path -LiteralPath $planPath) {
@@ -71,6 +71,7 @@ try {
         if ((docker info --format '{{json .DriverStatus}}' | Out-String) -notmatch 'io.containerd.snapshotter.v1') {
             throw 'An active containerd image store is required for local build attestations; reconcile existing installation visibility before changing engine settings.'
         }
+        $runtimeLock=& (Join-Path $PSScriptRoot 'build-desktop-provider-images.ps1') -ImageLock $deps.ImageLock -Generation $generation -Revision $revision
         $pgBase=(Get-Content -LiteralPath (Join-Path $root 'postgres/extensions.lock') | Where-Object {$_ -match '^postgres_base='}) -replace '^postgres_base=',''
         if ($pgBase -notmatch '^postgres:18-bookworm@sha256:[a-f0-9]{64}$') { throw 'Reviewed PostgreSQL base required.' }
         docker pull $pgBase | Out-Host
@@ -79,17 +80,18 @@ try {
         docker build --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'application.build.json') --build-arg "POSTGRES_BASE=$candidatePostgresBase" -t $candidateBase (Join-Path $root 'postgres') | Out-Host
         docker build --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'applicationBackup.build.json') --build-arg "POSTGRES_BASE=$candidateBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateApp (Join-Path $root 'desktop/backup') | Out-Host
         docker build --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'temporalBackup.build.json') --build-arg "POSTGRES_BASE=$candidatePostgresBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateTemporal (Join-Path $root 'desktop/backup') | Out-Host
-        docker build --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'coolify.build.json') --build-arg "COOLIFY_BASE=$($lock.COOLIFY_IMAGE)" -t $candidateCoolify (Join-Path $root 'desktop/coolify') | Out-Host
+        docker build --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'coolify.build.json') --build-arg "COOLIFY_BASE=$($lock.COOLIFY_IMAGE)" --build-arg "NODE_IMAGE=$($lock.NODE_BUILD_IMAGE)" -t $candidateCoolify (Join-Path $root 'desktop/coolify') | Out-Host
         docker build --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'management.build.json') --build-arg "CLI_IMAGE=$($lock.DOCKER_CLI_IMAGE)" --build-arg "MANAGEMENT_BASE=$($lock.MANAGEMENT_BASE_IMAGE)" -t $candidateManagement (Join-Path $root 'desktop/management') | Out-Host
         & (Join-Path $PSScriptRoot 'build-desktop-ontology-image.ps1') -ImageLock $deps.ImageLock -JenaArchive $deps.JenaArchive -ImageTag $candidateOntology -ContextRoot $generation -MetadataFile (Join-Path $generation 'ontology.build.json')
         $buildEvidence=@{}
-        foreach ($name in @('postgresBase','application','applicationBackup','temporalBackup','coolify','management','ontology')) {
+        foreach ($name in (@('postgresBase','application','applicationBackup','temporalBackup','coolify','management','ontology') + @((Get-DesktopPatchedProviders).Keys | ForEach-Object { "provider-$_" }))) {
             $metadata=Join-Path $generation "$name.build.json"
             $buildEvidence[$name]=(Get-FileHash -LiteralPath $metadata -Algorithm SHA256).Hash
         }
         $plan=[ordered]@{
             schemaVersion=1;revision=$revision;preparedAt=[datetimeoffset]::UtcNow.ToString('o')
             imageLock=$deps.ImageLock;lockHash=(Get-FileHash -LiteralPath $deps.ImageLock -Algorithm SHA256).Hash
+            runtimeLock=$runtimeLock;runtimeLockHash=(Get-FileHash -LiteralPath $runtimeLock -Algorithm SHA256).Hash
             jenaArchive=$deps.JenaArchive;pgBackRestVersion=$deps.PgBackRestVersion;buildEvidence=$buildEvidence
             images=@{postgresBase=(Get-LocalInfrastructureImageId $candidatePostgresBase);application=(Get-LocalInfrastructureImageId $candidateBase);applicationBackup=(Get-LocalInfrastructureImageId $candidateApp);temporalBackup=(Get-LocalInfrastructureImageId $candidateTemporal);coolify=(Get-LocalInfrastructureImageId $candidateCoolify);management=(Get-LocalInfrastructureImageId $candidateManagement);ontology=(Get-LocalInfrastructureImageId $candidateOntology)}
             qualification='Prepared image identities only; review actual dependency closure, provenance, security and compatibility before installation.'
@@ -133,7 +135,7 @@ try {
         docker image tag $tags[$tag] $tag
     }
     $arguments=@{
-        ImageLock=$plan.imageLock;PgBackRestVersion=$plan.pgBackRestVersion;JenaArchive=$plan.jenaArchive
+        ImageLock=$plan.runtimeLock;PgBackRestVersion=$plan.pgBackRestVersion;JenaArchive=$plan.jenaArchive
         DatabaseBackupRoot=$repo;RecoveryKeyDirectory=$keys;PreparedDatabaseImages=$plan.images
         AcceptLocalResidualRisk=$true;AcceptManagementAuthority=$true;AcceptDatabaseRestart=$true
     }
@@ -147,7 +149,7 @@ try {
     if (Test-Path -LiteralPath $intent) { throw 'An earlier installation attempt needs explicit reconciliation; retain all evidence.' }
     @{revision=$revision;startedAt=[datetimeoffset]::UtcNow.ToString('o');plan=$planPath} | ConvertTo-Json | Set-Content -LiteralPath $intent -Encoding utf8
     & (Join-Path $PSScriptRoot 'start-desktop-stack.ps1') @arguments
-    $record=[ordered]@{schemaVersion=1;revision=$revision;preparedPlan=$planPath;installedAt=[datetimeoffset]::UtcNow.ToString('o');imageLock=$plan.imageLock;images=$plan.images;state='provisioned-not-accepted'}
+    $record=[ordered]@{schemaVersion=1;revision=$revision;preparedPlan=$planPath;installedAt=[datetimeoffset]::UtcNow.ToString('o');imageLock=$plan.runtimeLock;sourceLock=$plan.imageLock;images=$plan.images;state='provisioned-not-accepted'}
     $record | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $base 'operations/installation.json') -Encoding utf8
     Remove-Item -LiteralPath $intent
     Write-Host 'Clean candidate provisioned. Complete Coolify onboarding, recovery profiles and verification before acceptance.'
