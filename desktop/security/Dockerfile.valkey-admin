@@ -1,0 +1,27 @@
+ARG PROVIDER_BASE=scratch
+FROM scratch AS node-release
+ADD --checksum=sha256:041b90ba23e6cdf953295aa9eb437e4eba1e161eb492d52b63c1860ae428a463 https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.gz /node.tar.gz
+FROM ${PROVIDER_BASE}
+ARG RUNTIME_USER=0
+USER 0
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+# Update the runtime without retaining the package installation tools.
+WORKDIR /app
+RUN --mount=type=bind,from=node-release,source=/node.tar.gz,target=/tmp/node.tar.gz \
+    set -eu; \
+    test "$(dpkg --print-architecture)" = amd64; \
+    tar -xz -f /tmp/node.tar.gz -C /usr/local/bin --strip-components=2 node-v22.24.0-linux-x64/bin/node; \
+    test "$(node --version)" = v22.24.0; \
+    npm pkg set 'overrides.proxy-addr=2.0.8' 'overrides.body-parser=1.20.9' 'overrides.zod=4.6.7' 'overrides.ws=8.23.0'; \
+    npm install --package-lock-only --ignore-scripts --omit=dev --no-audit --no-fund; \
+    npm ci --omit=dev --no-audit --no-fund; \
+    node -e 'const fs=require("node:fs");const path=require("node:path");const fixed={"proxy-addr":"2.0.8","body-parser":"1.20.9","zod":"4.6.7","ws":"8.23.0"};const seen=new Set();function walk(p){for(const e of fs.readdirSync(p,{withFileTypes:true})){if(e.isDirectory()){walk(path.join(p,e.name));}else if(e.name==="package.json"&&e.isFile()){const v=JSON.parse(fs.readFileSync(path.join(p,e.name)));if(Object.hasOwn(fixed,v.name)){if(v.version!==fixed[v.name])throw Error(v.name+" "+v.version);seen.add(v.name);}}}}walk("/app/node_modules");for(const name of Object.keys(fixed))if(!seen.has(name))throw Error("Missing "+name)'; \
+    mkdir -p /usr/share/nuxt-layers/build-evidence; \
+    cp package-lock.json /usr/share/nuxt-layers/build-evidence/valkey-admin-package-lock.json; \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v* /root/.npm; \
+    chown -R node:node /app; \
+    test ! -e /usr/local/lib/node_modules/npm; \
+    test "$(node --version)" = v22.24.0
+USER ${RUNTIME_USER}

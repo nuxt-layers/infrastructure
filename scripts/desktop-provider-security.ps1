@@ -12,9 +12,9 @@ function Get-DesktopPatchedProviders {
         NGINX_IMAGE='alpine'
         AWS_CLI_IMAGE='amazon'
         MAINTENANCE_IMAGE='powershell'
-        PGADMIN_IMAGE='alpine'
-        TEMPORAL_UI_IMAGE='alpine'
-        VALKEY_ADMIN_IMAGE='debian'
+        PGADMIN_IMAGE='pgadmin'
+        TEMPORAL_UI_IMAGE='temporal-ui'
+        VALKEY_ADMIN_IMAGE='valkey-admin'
     }
 }
 function Assert-DesktopRuntimeImage {

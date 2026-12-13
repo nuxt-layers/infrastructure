@@ -27,8 +27,8 @@ foreach ($role in (Get-DesktopPatchedProviders).Keys) {
     $tag="nuxt-layers/desktop-provider-$($role.ToLowerInvariant().Replace('_','-')):clean-$Revision"
     $arguments=@('build','--progress=plain','--no-cache','--sbom=true','--provenance=mode=min','--metadata-file',(Join-Path $Generation "provider-$role.build.json"),
         '--build-arg',"PROVIDER_BASE=$base",'--label',"org.nuxt-layers.desktop.provider=$role",'--label',"org.nuxt-layers.desktop.source=$base",'-f',(Join-Path $context "Dockerfile.$kind"),'-t',$tag)
-    if ($kind -in @('alpine','debian','amazon','gosu','docker-cli')) { $arguments+=@('--build-arg',"RUNTIME_USER=$user") }
-    if ($kind -in @('gosu','coredns','docker-cli')) { $arguments+=@('--build-arg',"GO_IMAGE=$($source.GO_BUILD_IMAGE)") }
+    if ($kind -in @('alpine','debian','amazon','gosu','docker-cli','pgadmin','temporal-ui','valkey-admin')) { $arguments+=@('--build-arg',"RUNTIME_USER=$user") }
+    if ($kind -in @('gosu','coredns','docker-cli','temporal-ui')) { $arguments+=@('--build-arg',"GO_IMAGE=$($source.GO_BUILD_IMAGE)") }
     Invoke-DesktopCandidateBuild -CandidateName "provider-$role" -CandidateTag $tag -GenerationDirectory $Generation -Build { docker @arguments $context | Out-Host }
     $runtime[$role]=Get-LocalInfrastructureImageId $tag
     Assert-DesktopRuntimeImage $runtime[$role] $role
