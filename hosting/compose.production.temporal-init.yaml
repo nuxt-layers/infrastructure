@@ -1,0 +1,42 @@
+# One-time, explicitly authorised bootstrap overlay; never use for routine startup.
+services:
+  postgres-temporal:
+    secrets:
+      - temporal_migration
+      - temporal_execution
+      - temporal_visibility
+    configs:
+      - source: temporal_role_bootstrap
+        target: /docker-entrypoint-initdb.d/10-temporal-roles.sh
+      - source: temporal_role_sql
+        target: /run/config/temporal-provision.sql
+  temporal-migrate:
+    profiles: [migration]
+    image: ${TEMPORAL_ADMIN_IMAGE:?Reviewed matching Temporal 1.32.3 admin-tools digest required}
+    restart: "no"
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        export SQL_PASSWORD="$$(cat /run/secrets/temporal_migration)"
+        test -n "$$SQL_PASSWORD"
+        for db in temporal temporal_visibility; do
+          case "$$db" in temporal) schema=temporal;; *) schema=visibility;; esac
+          temporal-sql-tool --plugin postgres12 --ep postgres-temporal -p 5432 -u temporal_migration --db "$$db" setup-schema -v 0.0
+          temporal-sql-tool --plugin postgres12 --ep postgres-temporal -p 5432 -u temporal_migration --db "$$db" update-schema -d "/etc/temporal/schema/postgresql/v12/$$schema/versioned"
+        done
+    secrets: [temporal_migration]
+    networks: [workflow_persistence]
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+configs:
+  temporal_role_bootstrap:
+    file: ./temporal-role-bootstrap.sh
+  temporal_role_sql:
+    file: ../temporal/hardened/provision.sql
+secrets:
+  temporal_migration:
+    file: ${TEMPORAL_MIGRATION_FILE:?Required for initial provisioning only}

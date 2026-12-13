@@ -30,4 +30,32 @@ if(app){
     assert.ok(app.secrets?.some(s=>s.target==='backrest_password'),'Protected backup cipher secret required');
   }
 }
+const workflow=c.services.temporal;
+if(workflow){
+  const database=c.services['postgres-temporal'];
+  const jwks=c.services.jwks;
+  assert.ok(database&&jwks,'Complete private workflow profile required');
+  assert.match(workflow.image,/^temporalio\/server:1\.32\.3@sha256:[0-9a-f]{64}$/);
+  assert.match(jwks.image,/^nginx:1\.30\.9-alpine@sha256:[0-9a-f]{64}$/);
+  assert.equal(workflow.environment?.TEMPORAL_TLS_REQUIRE_CLIENT_AUTH,'true');
+  assert.equal(workflow.environment?.TEMPORAL_AUTH_AUTHORIZER,'default');
+  assert.equal(workflow.environment?.TEMPORAL_AUTH_CLAIM_MAPPER,'default');
+  assert.equal(workflow.environment?.POSTGRES_USER,'temporal_execution');
+  assert.equal(workflow.environment?.VISIBILITY_POSTGRES_USER,'temporal_visibility_runtime');
+  assert.ok(!workflow.environment?.POSTGRES_PWD&&!workflow.environment?.VISIBILITY_POSTGRES_PWD);
+  assert.deepEqual(Object.keys(database.networks).sort(),['workflow_persistence']);
+  assert.deepEqual(Object.keys(jwks.networks).sort(),['workflow_security']);
+  assert.deepEqual(Object.keys(workflow.networks).sort(),['workflow_client','workflow_persistence','workflow_security']);
+  assert.ok(database.command?.includes('archive_mode=on'),'Workflow archive required');
+  const backup=database.volumes?.filter(v=>v.target==='/backup')??[];
+  assert.equal(backup.length,1);
+  assert.equal(c.volumes?.[backup[0].source]?.external,true);
+  assert.ok(!app?.volumes?.some(v=>v.source===backup[0].source),'Independent workflow repository required');
+  assert.ok(workflow.profiles?.includes('workflow'),'Explicit workflow activation required');
+  assert.ok(!workflow.secrets?.some(s=>s.source==='temporal_migration'),'Migration identity must not reach runtime');
+  if(c.services['temporal-migrate']){
+    assert.match(c.services['temporal-migrate'].image,/^temporalio\/admin-tools:1\.32\.3@sha256:[0-9a-f]{64}$/);
+    assert.ok(c.services['temporal-migrate'].profiles?.includes('migration'));
+  }
+}
 console.log('PASS: rendered private infrastructure manifest policy (static only)');
