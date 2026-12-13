@@ -28,6 +28,10 @@ foreach ($name in @('application','applicationBackup','temporalBackup','coolify'
     if ($plan.images[$name] -notmatch '^sha256:[a-f0-9]{64}$') { throw "Invalid prepared image: $name" }
     $references["candidate-$name"]=$plan.images[$name]
 }
+if ($plan.images.postgresBase) {
+    if ($plan.images.postgresBase -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Invalid prepared PostgreSQL base identity.' }
+    $references['candidate-postgresBase']=$plan.images.postgresBase
+}
 if ($plan.images.ontology) {
     if ($plan.images.ontology -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Invalid prepared ontology identity.' }
     $references['candidate-ontology']=$plan.images.ontology
@@ -38,6 +42,8 @@ $pgBase=@(git -C $root show "$($plan.revision):postgres/extensions.lock" |
     ForEach-Object { $_ -replace '^postgres_base=','' })
 if ($pgBase.Count -ne 1 -or $pgBase[0] -notmatch '^postgres:18-bookworm@sha256:[a-f0-9]{64}$') { throw 'Prepared PostgreSQL base not identifiable.' }
 $references['POSTGRES_BASE']=$pgBase[0]
+# Raw sources that never execute in a new installation remain fully inventoried.
+$buildOnly=if ($plan.images.postgresBase -and $plan.images.ontology) {@('POSTGRES_BASE','GO_BUILD_IMAGE','MANAGEMENT_BASE_IMAGE','COOLIFY_IMAGE','JAVA_IMAGE')} else {@()}
 if (-not $ReportRoot) { $ReportRoot=Join-Path (Split-Path -Parent $planPath) 'security' }
 $null=New-Item -ItemType Directory -Force -Path $ReportRoot
 $ReportRoot=(Resolve-Path -LiteralPath $ReportRoot).Path
@@ -59,7 +65,7 @@ function Invoke-ScoutEvidence {
 }
 $results=@(foreach ($name in $references.Keys) {
     $reference=[string]$references[$name]
-    $entry=[ordered]@{name=$name;reference=$reference;imageId=$null;state='error';reports=@{}}
+    $entry=[ordered]@{name=$name;reference=$reference;imageId=$null;role=if ($name -in $buildOnly) {'build-source'} else {'runtime'};state='error';reports=@{}}
     try {
         $id=Get-LocalInfrastructureImageId $reference
         $entry.imageId=$id
@@ -85,16 +91,16 @@ $results=@(foreach ($name in $references.Keys) {
     }
     [pscustomobject]$entry
 })
-$blocked=@($results | Where-Object state -ne 'no-fixable-critical-high-reported')
+$blocked=@($results | Where-Object { $_.state -eq 'error' -or ($_.role -eq 'runtime' -and $_.state -ne 'no-fixable-critical-high-reported') })
 $summary=[ordered]@{
     schemaVersion=1;revision=$plan.revision;preparedPlanHash=(Get-FileHash -LiteralPath $planPath -Algorithm SHA256).Hash
     lockHash=$plan.lockHash;assessedAt=[datetimeoffset]::UtcNow.ToString('o')
-    scope='Prepared images, locked upstream images and the direct PostgreSQL base; not a complete installation security acceptance.'
-    missingPreparedOntology=(-not [bool]$plan.images.ontology)
+    scope='Prepared runtime and upstream source images; build-source findings require separate review and are not a runtime pass.'
+    missingPreparedOntology=(-not [bool]$plan.images.ontology);missingPreparedPostgresBase=(-not [bool]$plan.images.postgresBase)
     state=if ($blocked.Count) { 'blocked' } else { 'scan-complete-review-required' }
     images=$results
 }
 $summary | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $directory 'summary.json') -Encoding utf8
 $results | Select-Object name,imageId,state | Format-Table -AutoSize | Out-Host
 if ($blocked.Count) { throw "Security assessment blocked for $($blocked.Count) image(s); see $directory." }
-Write-Host 'No fixable critical/high findings reported for the assessed images. Residual CVEs, licences, provenance, execution authority and complete runtime coverage still require review.'
+Write-Host 'No fixable critical/high findings reported for assessed runtime images; build-source findings remain visible. Residual CVEs, licences, provenance, execution authority and complete runtime coverage still require review.'

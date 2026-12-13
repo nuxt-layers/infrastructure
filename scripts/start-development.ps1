@@ -12,7 +12,7 @@ if (Test-Path -LiteralPath (Join-Path $dir 'application-upgrade-pending.json')) 
 if ((docker context show).Trim() -ne 'desktop-linux') { throw 'Select Docker Desktop Linux context first: docker context use desktop-linux' }
 if ((docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop engine required.' }
 if (-not $AcceptLocalResidualRisk) { throw 'First review local security limitations in docs/DEVELOPMENT.md; explicit -AcceptLocalResidualRisk required.' }
-foreach ($name in @('DOCKER_HOST','DOCKER_CONTEXT','COMPOSE_FILE','COMPOSE_PROFILES','COMPOSE_PROJECT_NAME','LOCAL_CONFIG_DIR','SEAWEFS_IMAGE','MAILPIT_IMAGE','H1_MIGRATION','H1_EXECUTION','H1_VISIBILITY')) {
+foreach ($name in @('DOCKER_HOST','DOCKER_CONTEXT','COMPOSE_FILE','COMPOSE_PROFILES','COMPOSE_PROJECT_NAME','LOCAL_CONFIG_DIR','TEMPORAL_POSTGRES_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE','H1_MIGRATION','H1_EXECUTION','H1_VISIBILITY')) {
     if (Test-Path "Env:$name") { throw "Unset $name before provisioning." }
 }
 function Invoke-Docker { & docker @args }
@@ -30,6 +30,7 @@ if (-not (Test-Path $dir)) {
         }
         if ($selected.NGINX_IMAGE -notmatch '^nginx:1\.30\.9-alpine@sha256:[a-f0-9]{64}$') { throw 'Reviewed JWKS image required.' }
         if (-not $PreparedDatabaseImages -or (docker image inspect nuxt-layers/postgres-extended:pg18-dev --format '{{.Id}}').Trim() -ne $PreparedDatabaseImages.application) { throw 'Fresh current profile requires the prepared application image; use install-infrastructure.ps1.' }
+        if ($PreparedDatabaseImages.postgresBase -notmatch '^sha256:[a-f0-9]{64}$' -or (docker image inspect nuxt-layers/postgres-base:local --format '{{.Id}}').Trim() -ne $PreparedDatabaseImages.postgresBase) { throw 'Prepared PostgreSQL base required for initial Temporal database.' }
         if ($selected.TEMPORAL_SERVER_IMAGE -notmatch '^temporalio/server:1\.32\.3@sha256:[a-f0-9]{64}$' -or $selected.TEMPORAL_ADMIN_IMAGE -notmatch '^temporalio/admin-tools:1\.32\.3@sha256:[a-f0-9]{64}$') { throw 'Unsupported fresh Temporal schema selection.' }
     }
     $null = New-Item -ItemType Directory -Path $dir
@@ -47,7 +48,8 @@ if (-not (Test-Path $dir)) {
         $mailpit=$selected.MAILPIT_IMAGE
         Set-Content -LiteralPath (Join-Path $dir 'temporal-current.env') -Value @("TEMPORAL_SERVER_IMAGE=$($selected.TEMPORAL_SERVER_IMAGE)","NGINX_IMAGE=$($selected.NGINX_IMAGE)") -Encoding utf8
     }
-    @("LOCAL_CONFIG_DIR='$($dir.Replace('\','/'))'","SEAWEFS_IMAGE=$seaweed","MAILPIT_IMAGE=$mailpit","H1_MIGRATION=$(New-Secret)","H1_EXECUTION=$(New-Secret)","H1_VISIBILITY=$(New-Secret)") | Set-Content -LiteralPath (Join-Path $dir 'development.env') -Encoding utf8
+    $temporalDatabaseImage=if ($PreparedDatabaseImages.postgresBase) {'nuxt-layers/postgres-base:local'} else {'postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35'}
+    @("TEMPORAL_POSTGRES_IMAGE=$temporalDatabaseImage","LOCAL_CONFIG_DIR='$($dir.Replace('\','/'))'","SEAWEFS_IMAGE=$seaweed","MAILPIT_IMAGE=$mailpit","H1_MIGRATION=$(New-Secret)","H1_EXECUTION=$(New-Secret)","H1_VISIBILITY=$(New-Secret)") | Set-Content -LiteralPath (Join-Path $dir 'development.env') -Encoding utf8
 }
 foreach ($name in @('app-password','temporal-password','provision.sql','s3.json','development.env','dynamicconfig/development-sql.yaml','state')) {
     if (-not (Test-Path -LiteralPath (Join-Path $dir $name))) { throw 'Incomplete protected configuration; reconcile without regenerating credentials.' }
@@ -113,12 +115,17 @@ foreach ($name in $expected.Keys) {
         if ($mount.Count -ne 1 -or $mount[0].read_only -or ($repositories -and ($mount[0].type -ne 'bind' -or -not (Test-Path -LiteralPath $mount[0].source -PathType Container) -or [IO.Path]::GetFullPath($mount[0].source) -ne [IO.Path]::GetFullPath($repositories[$kind]))) -or (-not $repositories -and $mount[0].type -ne 'volume') -or $service.command -notcontains 'archive_mode=on') { throw "Invalid backup mount or archive policy: $name" }
         $tag = if ($name -eq 'postgres-app') { 'nuxt-layers/desktop-app-backrest:local' } else { 'nuxt-layers/desktop-temporal-backrest:local' }
         if ($service.image -ne $tag -or -not @(docker image ls --filter "reference=$tag" --format '{{.ID}}').Count) { throw "Backup-enabled database image missing: $name" }
+    } elseif ($name -eq 'postgres-temporal' -and $service.image -eq 'nuxt-layers/postgres-base:local') {
+        if (-not $PreparedDatabaseImages -or (docker image inspect $service.image --format '{{.Id}}').Trim() -ne $PreparedDatabaseImages.postgresBase) { throw 'Prepared Temporal database base identity differs.' }
     } elseif ($name -ne 'postgres-app' -and $service.image -notmatch '@sha256:[a-f0-9]{64}$') { throw "Unpinned image: $name" }
 }
 Remove-Variable rendered
 # Do not silently replace existing image or data; explicit rebuild is separate.
 $imageIds = @(docker image ls --filter 'reference=nuxt-layers/postgres-extended:pg18-dev' --format '{{.ID}}')
-if (-not $imageIds.Count) { Invoke-Docker build -t nuxt-layers/postgres-extended:pg18-dev (Join-Path $root 'postgres') }
+if (-not $imageIds.Count) {
+    if ($PreparedDatabaseImages) { throw 'Prepared application image is missing; no installation-time rebuild permitted.' }
+    Invoke-Docker build -t nuxt-layers/postgres-extended:pg18-dev (Join-Path $root 'postgres')
+}
 & (Join-Path $PSScriptRoot 'verify-development.ps1') -PolicyOnly
 if ((Test-Path (Join-Path $dir 'state/temporal-ready')) -and 'nuxt-layers-development_temporal_data' -notin $existingVolumes) { throw 'Temporal marker exists without its data volume; reconcile before startup.' }
 Invoke-Docker @compose up -d --wait postgres-app postgres-temporal
