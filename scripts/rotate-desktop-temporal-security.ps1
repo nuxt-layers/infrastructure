@@ -32,6 +32,8 @@ try {
     . (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
     if (Test-Path (Join-Path $development 'backrest/enabled')) { $compose+=@(Get-DesktopBackupOverlay $development $root) }
     $compose+=@('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml'))
+    . (Join-Path $PSScriptRoot 'desktop-temporal-profile.ps1')
+    $compose+=@(Get-DesktopCurrentTemporalOverlay $development $root)
     $state=@{scope=$Scope;rotationId=$id;previous=$previous;stage=$stage;requestedAt=[datetime]::UtcNow.ToString('o')}
     $state | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding utf8
     docker @compose stop temporal jwks

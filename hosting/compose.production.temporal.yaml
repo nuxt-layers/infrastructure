@@ -1,0 +1,137 @@
+# Inactive native Linux workflow candidate. Compose with compose.production.yaml
+# and compose.production.backup.yaml. Never use Desktop credentials or data.
+services:
+  postgres-temporal:
+    image: ${TEMPORAL_POSTGRES_BACKREST_IMAGE:?Reviewed PostgreSQL backup image digest required}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: temporal_bootstrap
+      POSTGRES_PASSWORD_FILE: /run/secrets/temporal_bootstrap
+      PGBACKREST_PG1_USER: temporal_bootstrap
+    command: ["postgres","-c","archive_mode=on","-c","archive_command=pgbackrest-local archive-push %p","-c","archive_timeout=60s"]
+    secrets:
+      - temporal_bootstrap
+      - source: temporal_backrest_password
+        target: backrest_password
+    volumes:
+      - temporal_data:/var/lib/postgresql
+      - temporal_backup:/backup
+    networks: [workflow_persistence]
+    mem_limit: ${TEMPORAL_DB_MEMORY:?Required}
+    cpus: ${TEMPORAL_DB_CPUS:?Required}
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U temporal_bootstrap -d postgres"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    logging: &bounded
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  jwks:
+    profiles: [workflow]
+    image: ${TEMPORAL_JWKS_IMAGE:?Reviewed nginx digest required}
+    restart: unless-stopped
+    configs:
+      - source: temporal_jwks
+        target: /usr/share/nginx/html/jwks.json
+    networks: [workflow_security]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD","curl","-fsS","http://127.0.0.1:80/jwks.json"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *bounded
+  temporal:
+    profiles: [workflow]
+    image: ${TEMPORAL_SERVER_IMAGE:?Reviewed Temporal 1.32.3 server digest required}
+    restart: unless-stopped
+    depends_on:
+      postgres-temporal: {condition: service_healthy}
+      jwks: {condition: service_healthy}
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        export POSTGRES_PWD="$$(cat /run/secrets/temporal_execution)"
+        export VISIBILITY_POSTGRES_PWD="$$(cat /run/secrets/temporal_visibility)"
+        test -n "$$POSTGRES_PWD" && test -n "$$VISIBILITY_POSTGRES_PWD"
+        export TEMPORAL_BROADCAST_ADDRESS=$$(getent hosts "$$(hostname)" | awk 'NR==1 {print $$1}')
+        test -n "$$TEMPORAL_BROADCAST_ADDRESS"
+        exec temporal-server start --service frontend --service internal-frontend --service history --service matching --service worker
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_SEEDS: postgres-temporal
+      POSTGRES_USER: temporal_execution
+      VISIBILITY_POSTGRES_USER: temporal_visibility_runtime
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      BIND_ON_IP: 0.0.0.0
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/config/dynamicconfig/production.yaml
+      USE_INTERNAL_FRONTEND: "true"
+      TEMPORAL_TLS_REQUIRE_CLIENT_AUTH: "true"
+      TEMPORAL_TLS_SERVER_CERT: /run/secrets/internode_cert
+      TEMPORAL_TLS_SERVER_KEY: /run/secrets/internode_key
+      TEMPORAL_TLS_SERVER_CA_CERT: /run/secrets/workflow_ca
+      TEMPORAL_TLS_INTERNODE_SERVER_NAME: temporal
+      TEMPORAL_TLS_FRONTEND_CERT: /run/secrets/frontend_cert
+      TEMPORAL_TLS_FRONTEND_KEY: /run/secrets/frontend_key
+      TEMPORAL_TLS_CLIENT1_CA_CERT: /run/secrets/workflow_ca
+      TEMPORAL_TLS_CLIENT2_CA_CERT: /run/secrets/workflow_ca
+      TEMPORAL_TLS_FRONTEND_SERVER_NAME: temporal
+      TEMPORAL_AUTH_AUTHORIZER: default
+      TEMPORAL_AUTH_CLAIM_MAPPER: default
+      TEMPORAL_JWT_KEY_SOURCE1: http://jwks:80/jwks.json
+      TEMPORAL_JWT_KEY_REFRESH: 5s
+    configs:
+      - source: temporal_dynamic_config
+        target: /etc/temporal/config/dynamicconfig/production.yaml
+    secrets:
+      - temporal_execution
+      - temporal_visibility
+      - internode_cert
+      - internode_key
+      - frontend_cert
+      - frontend_key
+      - workflow_ca
+    networks: [workflow_persistence, workflow_security, workflow_client]
+    mem_limit: ${TEMPORAL_SERVER_MEMORY:?Required}
+    cpus: ${TEMPORAL_SERVER_CPUS:?Required}
+    pids_limit: 256
+    logging: *bounded
+networks:
+  workflow_persistence: {internal: true}
+  workflow_security: {internal: true}
+  workflow_client: {internal: true}
+volumes:
+  temporal_data: {}
+  temporal_backup:
+    external: true
+    name: ${TEMPORAL_DB_BACKUP_VOLUME:?Independent backup repository volume required}
+configs:
+  temporal_jwks:
+    file: ${TEMPORAL_JWKS_FILE:?Reviewed public JWKS file required}
+  temporal_dynamic_config:
+    file: ${TEMPORAL_DYNAMIC_CONFIG_FILE:?Reviewed dynamic configuration required}
+secrets:
+  temporal_bootstrap:
+    file: ${TEMPORAL_BOOTSTRAP_FILE:?Required}
+  temporal_backrest_password:
+    file: ${TEMPORAL_DB_BACKUP_SECRET_FILE:?Required}
+  temporal_execution:
+    file: ${TEMPORAL_EXECUTION_FILE:?Required}
+  temporal_visibility:
+    file: ${TEMPORAL_VISIBILITY_FILE:?Required}
+  internode_cert:
+    file: ${TEMPORAL_INTERNODE_CERT_FILE:?Required}
+  internode_key:
+    file: ${TEMPORAL_INTERNODE_KEY_FILE:?Required}
+  frontend_cert:
+    file: ${TEMPORAL_FRONTEND_CERT_FILE:?Required}
+  frontend_key:
+    file: ${TEMPORAL_FRONTEND_KEY_FILE:?Required}
+  workflow_ca:
+    file: ${TEMPORAL_CA_FILE:?Required}

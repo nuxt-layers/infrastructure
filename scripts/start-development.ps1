@@ -1,7 +1,7 @@
 #Requires -Version 7
 #Requires -RunAsAdministrator
 [CmdletBinding()]
-param([switch]$AcceptLocalResidualRisk,[string]$ImageLock)
+param([switch]$AcceptLocalResidualRisk,[string]$ImageLock,[System.Collections.IDictionary]$PreparedDatabaseImages)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 & (Join-Path $PSScriptRoot 'setup-local-windows.ps1')
@@ -19,7 +19,19 @@ function Invoke-Docker { & docker @args }
 function New-Secret { [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant() }
 $existingVolumes = @(docker volume ls --filter "label=com.docker.compose.project=$project" --format '{{.Name}}')
 if (-not (Test-Path $dir) -and $existingVolumes.Count) { throw 'Existing project volumes without credentials; recover configuration first.' }
+$selected=$null
+if ($ImageLock) { $selected=Get-Content -Raw -LiteralPath $ImageLock | ConvertFrom-Json -AsHashtable }
 if (-not (Test-Path $dir)) {
+    # Fresh lifecycle selections must be complete and immutable. Retain legacy
+    # direct startup only where the previous lock lacks a current server.
+    if ($selected -and $selected.TEMPORAL_SERVER_IMAGE) {
+        foreach ($key in @('TEMPORAL_SERVER_IMAGE','SEAWEFS_IMAGE','MAILPIT_IMAGE')) {
+            if ($selected[$key] -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') { throw "Reviewed image required: $key" }
+        }
+        if ($selected.NGINX_IMAGE -notmatch '^nginx:1\.30\.9-alpine@sha256:[a-f0-9]{64}$') { throw 'Reviewed JWKS image required.' }
+        if (-not $PreparedDatabaseImages -or (docker image inspect nuxt-layers/postgres-extended:pg18-dev --format '{{.Id}}').Trim() -ne $PreparedDatabaseImages.application) { throw 'Fresh current profile requires the prepared application image; use install-infrastructure.ps1.' }
+        if ($selected.TEMPORAL_SERVER_IMAGE -notmatch '^temporalio/server:1\.32\.3@sha256:[a-f0-9]{64}$' -or $selected.TEMPORAL_ADMIN_IMAGE -notmatch '^temporalio/admin-tools:1\.32\.3@sha256:[a-f0-9]{64}$') { throw 'Unsupported fresh Temporal schema selection.' }
+    }
     $null = New-Item -ItemType Directory -Path $dir
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     & icacls $dir /inheritance:r /grant:r "*$($sid):(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' | Out-Null
@@ -28,7 +40,14 @@ if (-not (Test-Path $dir)) {
     Copy-Item (Join-Path $root 'temporal/hardened/provision.sql') (Join-Path $dir 'provision.sql')
     Copy-Item (Join-Path $root 'temporal/dynamicconfig/development-sql.yaml') (Join-Path $dir 'dynamicconfig/development-sql.yaml')
     @{identities=@(@{name='local_operator';credentials=@(@{accessKey=(New-Secret);secretKey=(New-Secret)});actions=@('Admin','Read','Write','List','Tagging')})} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $dir 's3.json') -Encoding utf8
-    @("LOCAL_CONFIG_DIR='$($dir.Replace('\','/'))'",'SEAWEFS_IMAGE=chrislusf/seaweedfs:latest@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9','MAILPIT_IMAGE=axllent/mailpit:latest@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e',"H1_MIGRATION=$(New-Secret)","H1_EXECUTION=$(New-Secret)","H1_VISIBILITY=$(New-Secret)") | Set-Content -LiteralPath (Join-Path $dir 'development.env') -Encoding utf8
+    $seaweed='chrislusf/seaweedfs:latest@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9'
+    $mailpit='axllent/mailpit:latest@sha256:23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e'
+    if ($selected -and $selected.TEMPORAL_SERVER_IMAGE) {
+        $seaweed=$selected.SEAWEFS_IMAGE
+        $mailpit=$selected.MAILPIT_IMAGE
+        Set-Content -LiteralPath (Join-Path $dir 'temporal-current.env') -Value @("TEMPORAL_SERVER_IMAGE=$($selected.TEMPORAL_SERVER_IMAGE)","NGINX_IMAGE=$($selected.NGINX_IMAGE)") -Encoding utf8
+    }
+    @("LOCAL_CONFIG_DIR='$($dir.Replace('\','/'))'","SEAWEFS_IMAGE=$seaweed","MAILPIT_IMAGE=$mailpit","H1_MIGRATION=$(New-Secret)","H1_EXECUTION=$(New-Secret)","H1_VISIBILITY=$(New-Secret)") | Set-Content -LiteralPath (Join-Path $dir 'development.env') -Encoding utf8
 }
 foreach ($name in @('app-password','temporal-password','provision.sql','s3.json','development.env','dynamicconfig/development-sql.yaml','state')) {
     if (-not (Test-Path -LiteralPath (Join-Path $dir $name))) { throw 'Incomplete protected configuration; reconcile without regenerating credentials.' }
@@ -49,6 +68,15 @@ if ($backrestEnabled) {
     $compose += @(Get-DesktopBackupOverlay $dir $root)
 }
 if (-not $ImageLock -and (Test-Path (Join-Path $dir 'temporal-security')) -and -not (Test-Path (Join-Path $dir 'temporal-security/enabled'))) { throw 'Incomplete Temporal security configuration; reconcile before startup.' }
+. (Join-Path $PSScriptRoot 'desktop-temporal-profile.ps1')
+$current=Get-DesktopTemporalProfile $dir
+if ($selected -and [bool]$selected.TEMPORAL_SERVER_IMAGE -ne [bool]$current) { throw 'Temporal profile differs from existing installation; explicit migration required.' }
+if ($current -and $selected) {
+    if ($current.image -ne $selected.TEMPORAL_SERVER_IMAGE -or $current.nginx -ne $selected.NGINX_IMAGE) { throw 'Installed server image differs from reviewed lock.' }
+    foreach ($key in @('SEAWEFS_IMAGE','MAILPIT_IMAGE')) {
+        if ("$key=$($selected[$key])" -cnotin @(Get-Content -LiteralPath (Join-Path $dir 'development.env'))) { throw 'Provider image differs from installed profile.' }
+    }
+}
 if ($ImageLock) { & (Join-Path $PSScriptRoot 'initialise-desktop-temporal-security.ps1') -ImageLock $ImageLock }
 $secureTemporal = Test-Path (Join-Path $dir 'temporal-security/enabled')
 if ($secureTemporal) {
@@ -57,6 +85,7 @@ if ($secureTemporal) {
     foreach ($file in @('server/internode.crt','server/frontend.crt','operator/client.crt')) { Assert-DesktopTemporalCertificate (Join-Path $dir "temporal-security/$file") }
     $compose += @('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml'))
 }
+$compose+=@(Get-DesktopCurrentTemporalOverlay $dir $root)
 # Validate rendered bindings without displaying interpolated credentials.
 $rendered = (Invoke-Docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
 $expected = @{ 'postgres-app'=@(5432); 'postgres-temporal'=@(); temporal=@(7233); seaweedfs=@(8333); mailpit=@(1025,8025) }
@@ -98,9 +127,10 @@ if ($secureTemporal) { Invoke-Docker @compose up -d --wait jwks }
 $shared=Enter-DesktopObjectGuard $dir
 try {
     if (Test-Path -LiteralPath (Join-Path $dir 'object-backup-restart-pending.json')) { throw 'Reconcile previous manual object restart intent first.' }
-    Invoke-Docker @compose up -d temporal seaweedfs mailpit
+    if ($current) { Invoke-Docker @compose up -d seaweedfs mailpit } else { Invoke-Docker @compose up -d temporal seaweedfs mailpit }
 } finally { Exit-DesktopObjectGuard $shared }
 & (Join-Path $PSScriptRoot 'initialise-development-temporal.ps1') -ConfigDirectory $dir -Authenticated:$secureTemporal
+if ($current) { Invoke-Docker @compose up -d temporal }
 if ($secureTemporal) { & (Join-Path $PSScriptRoot 'invoke-desktop-temporal-admin.ps1') -Namespace default -Operation Ensure }
 & (Join-Path $PSScriptRoot 'verify-development.ps1')
 Invoke-Docker @compose ps

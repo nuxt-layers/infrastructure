@@ -1,12 +1,15 @@
 #Requires -Version 7
 [CmdletBinding()]
 param(
-    [ValidateSet('Inventory','Prepare','Rehearse','Apply')][string]$Stage='Inventory',
+    [ValidateSet('Inventory','Reconcile','Prepare','Rehearse','Apply')][string]$Stage='Inventory',
     [ValidatePattern('^[a-z][a-z0-9-]{2,24}$')][string]$UpgradeId,
     [switch]$AcceptDatabaseRestart,
     [switch]$ConfirmWritersQuiesced,
     [switch]$ConfirmRestoreReviewed,
-    [switch]$ConfirmIndependentRecoveryCopy
+    [switch]$ConfirmIndependentRecoveryCopy,
+    [switch]$AcceptReconciliation,
+    [switch]$AcceptLocalResidualRisk,
+    [switch]$AcceptManagementAuthority
 )
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
@@ -49,7 +52,7 @@ if ($Stage -eq 'Inventory') {
         if ($c.state -ne 'running') { continue }
         $probe=$null
         if ($c.service -in @('postgres','postgres-app','postgres-temporal')) { $probe=@('postgres','--version') }
-        elseif ($c.service -eq 'redis') { $probe=@('redis-server','--version') }
+        elseif ($c.service -eq 'redis') { $probe=if ($c.image -match '(^|/)valkey/') { @('valkey-server','--version') } else { @('redis-server','--version') } }
         elseif ($c.service -eq 'temporal') { $probe=@('temporal-server','--version') }
         elseif ($c.service -eq 'proxy') { $probe=@('traefik','version') }
         elseif ($c.service -eq 'dns') { $probe=@('coredns','-version') }
@@ -72,6 +75,16 @@ if ($Stage -eq 'Inventory') {
         }
     } catch { $app=@{state='unknown';reason='Application database observation unavailable'} }
     [ordered]@{observedAt=[datetime]::UtcNow.ToString('o');containers=$containers;applicationDatabase=$app;upgradePending=(Test-Path (Join-Path $dir 'application-upgrade-pending.json'));qualification='Read-only inventory; no credentials or provider acceptance'} | ConvertTo-Json -Depth 8
+    return
+}
+if ($Stage -eq 'Reconcile') {
+    if (-not ($AcceptReconciliation -and $AcceptLocalResidualRisk -and $AcceptManagementAuthority)) { throw 'Explicit reconciliation, security and management approval required.' }
+    if (Test-Path -LiteralPath (Join-Path $dir 'application-upgrade-pending.json')) { throw 'Pending upgrade recovery must be reconciled first.' }
+    . (Join-Path $PSScriptRoot 'infrastructure-lifecycle.ps1')
+    $config=Get-DesktopMaintenanceConfiguration
+    if (-not (Test-Path -LiteralPath (Join-Path $dir 'backrest/initial-backup-completed'))) { throw 'Initial backup integration incomplete; use the specific recovery procedure.' }
+    & (Join-Path $PSScriptRoot 'start-desktop-stack.ps1') -ImageLock $config.imageLock -AcceptLocalResidualRisk -AcceptManagementAuthority
+    Write-Host 'Existing pinned installation reconciled. No new provider version or schema migration selected.'
     return
 }
 if (-not $UpgradeId) { throw 'Supply a unique UpgradeId.' }
@@ -160,8 +173,9 @@ function ReconcileSearch([string]$Container) {
         ApplySql $Container 'postgres/migrations/005-upgrade-bm25-1.6.1.sql'
     }
     ApplySql $Container 'postgres/migrations/003-enable-search-extensions.sql'
+    ApplySql $Container 'postgres/migrations/006-upgrade-pgmq-1.13.2.sql'
     ApplySql $Container 'postgres/verify-search.sql'
-    if ((Query $Container nuxt_layers "SELECT count(*) FROM pg_extension WHERE extname IN ('age','pgmq')") -ne '2' -or (Query $Container postgres "SELECT count(*) FROM pg_extension WHERE extname='pg_cron'") -ne '1') { throw 'Retained extension presence check failed.' }
+    if ((Query $Container nuxt_layers "SELECT count(*) FROM pg_extension WHERE extname='age' OR (extname='pgmq' AND extversion='1.13.2')") -ne '2' -or (Query $Container postgres "SELECT count(*) FROM pg_extension WHERE extname='pg_cron'") -ne '1') { throw 'Retained extension presence check failed.' }
 }
 try {
     if (Test-Path -LiteralPath $pending) { throw 'Earlier update requires explicit recovery/reconciliation. Do not recreate or retag databases.' }
@@ -227,6 +241,8 @@ try {
         if (-not @($info | Where-Object { $_.name -eq 'desktop' -and $_.status.code -eq 0 } | ForEach-Object { $_.backup } | Where-Object label -eq $state.backupSet).Count) { throw 'Rehearsed backup set no longer available.' }
         $compose=@('compose','--project-name',$project,'--env-file',(Join-Path $dir 'development.env'),'-f',(Join-Path $root 'hosting/compose.local.yaml')) + @(Get-DesktopBackupOverlay $dir $root)
         if (Test-Path (Join-Path $dir 'temporal-security/enabled')) { $compose+=@('-f',(Join-Path $root 'desktop/compose.temporal-security.yaml')) }
+        . (Join-Path $PSScriptRoot 'desktop-temporal-profile.ps1')
+        $compose+=@(Get-DesktopCurrentTemporalOverlay $dir $root)
         $rendered=(docker @compose config --format json | Out-String) | ConvertFrom-Json -AsHashtable
         $svc=$rendered.services['postgres-app']
         $runtime=Get-Content -Raw -LiteralPath (Join-Path $root 'hosting/application-runtime.json') | ConvertFrom-Json -AsHashtable

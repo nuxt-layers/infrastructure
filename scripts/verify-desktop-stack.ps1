@@ -1,6 +1,6 @@
 #Requires -Version 7
 [CmdletBinding()]
-param([switch]$RestoreDrill,[switch]$CheckFileRepository,[switch]$CheckObjectRepository)
+param([switch]$RestoreDrill,[switch]$CheckFileRepository,[switch]$CheckObjectRepository,[switch]$ReportOutstanding)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 & (Join-Path $PSScriptRoot 'verify-development.ps1')
@@ -42,4 +42,9 @@ if ($RestoreDrill) {
     & (Join-Path $PSScriptRoot 'invoke-desktop-object-backup.ps1') -ImageLock $config.imageLock -RepositoryDirectory $o.repositoryDirectory -PasswordFile $o.passwordFile -Operation Restore -RestoreId $id
 }
 & (Join-Path $PSScriptRoot 'verify-desktop-autonomous-operations.ps1') -ObservationsOnly
-throw 'Full operational acceptance still requires live scheduled backup/recovery, due certificate reload, deployment restart persistence, independent custody and consumer-level protocol evidence. No full-stack PASS inferred.'
+$message='Full operational acceptance still requires live scheduled backup/recovery, due certificate reload, deployment restart persistence, independent custody and consumer-level protocol evidence. No full-stack PASS inferred.'
+if ($ReportOutstanding) {
+    [pscustomobject]@{state='pending-owner-acceptance';observedAt=[datetimeoffset]::UtcNow.ToString('o');outstanding=$message} | ConvertTo-Json
+    return
+}
+throw $message

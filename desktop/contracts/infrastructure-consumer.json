@@ -323,8 +323,8 @@
     "scripts/new-desktop-storage-owner.ps1"
   ],
   "operations": {
-    "provision": "scripts/start-desktop-stack.ps1",
-    "status": "scripts/get-desktop-status.ps1",
+    "provision": "scripts/install-infrastructure.ps1",
+    "status": "scripts/get-infrastructure-status.ps1",
     "maintenanceEvidence": "operations/monitor/status.json",
     "maintenanceVerifier": "scripts/verify-desktop-maintenance.ps1",
     "autonomousVerifier": "scripts/verify-desktop-autonomous-operations.ps1",
@@ -337,6 +337,10 @@
     "utcRestore": "scripts/restore-desktop-utc.ps1",
     "utcPublisherRegistration": "scripts/register-desktop-utc-publisher.ps1",
     "utcPublisherVerifier": "scripts/verify-desktop-utc-publisher.ps1",
-    "upgrade": "scripts/update-infrastructure.ps1"
+    "upgrade": "scripts/update-infrastructure.ps1",
+    "verify": "scripts/verify-infrastructure.ps1",
+    "backup": "scripts/backup-infrastructure.ps1",
+    "restore": "scripts/restore-infrastructure.ps1",
+    "retire": "scripts/retire-desktop-installation.ps1"
   }
 }

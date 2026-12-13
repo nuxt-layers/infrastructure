@@ -3,6 +3,7 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$ImageLock,
       [string]$PgBackRestVersion,[string]$JenaArchive,[string]$DatabaseBackupRoot,
+      [string]$RecoveryKeyDirectory,[System.Collections.IDictionary]$PreparedDatabaseImages,
       [securestring]$CoolifyApiToken,[string]$ExpectedManagementFingerprint,
       [string]$FileSourceDirectory,[string]$FileRepositoryDirectory,[string]$FilePasswordFile,
       [switch]$AcceptLocalResidualRisk,[switch]$AcceptManagementAuthority,
@@ -38,13 +39,13 @@ if (($FileSourceDirectory -or $FileRepositoryDirectory -or $FilePasswordFile) -a
 # Resume an interrupted backup integration before ordinary startup can recreate
 # databases with an outdated archive wrapper. Preserve existing volumes and secrets.
 if ((Test-Path (Join-Path $backup 'enabled')) -and -not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
-    & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -AcceptDatabaseRestart
+    & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -RecoveryKeyDirectory $RecoveryKeyDirectory -PreparedDatabaseImages $PreparedDatabaseImages -AcceptDatabaseRestart
 }
-& (Join-Path $PSScriptRoot 'start-development.ps1') -AcceptLocalResidualRisk -ImageLock $lockPath
+& (Join-Path $PSScriptRoot 'start-development.ps1') -AcceptLocalResidualRisk -ImageLock $lockPath -PreparedDatabaseImages $PreparedDatabaseImages
 if (-not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
-    & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -AcceptDatabaseRestart
+    & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -RecoveryKeyDirectory $RecoveryKeyDirectory -PreparedDatabaseImages $PreparedDatabaseImages -AcceptDatabaseRestart
 }
-& (Join-Path $PSScriptRoot 'start-desktop-management.ps1') -ImageLock $lockPath -AcceptManagementAuthority -AcceptManagementStorageMigration:$AcceptManagementStorageMigration
+& (Join-Path $PSScriptRoot 'start-desktop-management.ps1') -ImageLock $lockPath -AcceptManagementAuthority -AcceptManagementStorageMigration:$AcceptManagementStorageMigration -PreparedImages $PreparedDatabaseImages
 & (Join-Path $PSScriptRoot 'start-desktop-support.ps1') -ImageLock $lockPath -AcceptIngressTrustChange:$AcceptIngressTrustChange
 if ($JenaArchive) {
     & (Join-Path $PSScriptRoot 'prepare-desktop-ontology.ps1') -ImageLock $lockPath -JenaArchive $JenaArchive

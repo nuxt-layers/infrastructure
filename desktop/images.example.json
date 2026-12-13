@@ -16,5 +16,10 @@
   "TESSERACT_IMAGE": "",
   "LIBREOFFICE_IMAGE": "",
   "AWS_CLI_IMAGE": "",
-  "TEMPORAL_ADMIN_IMAGE": ""
+  "TEMPORAL_ADMIN_IMAGE": "",
+  "SEAWEFS_IMAGE": "",
+  "MAILPIT_IMAGE": "",
+  "TEMPORAL_SERVER_IMAGE": "",
+  "NGINX_IMAGE": "nginx:1.30.9-alpine",
+  "MAINTENANCE_IMAGE": "mcr.microsoft.com/dotnet/sdk:10.0"
 }

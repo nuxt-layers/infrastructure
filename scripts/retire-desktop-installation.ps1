@@ -57,8 +57,20 @@ if (Test-Path -LiteralPath $configuration) {
         if ($backup) { $protected+=@($backup.repositoryDirectory,$backup.passwordFile,$backup.sourceDirectory) }
     }
 }
+$escrow=Join-Path $base 'development/backrest/recovery-key-directory'
+if (Test-Path -LiteralPath $escrow) {
+    $keys=Get-Content -LiteralPath $escrow -Raw
+    if (-not [IO.Path]::IsPathFullyQualified($keys) -or -not (Test-Path -LiteralPath $keys -PathType Container)) { throw 'Independent recovery key custody unavailable.' }
+    foreach ($name in @('app-password','temporal-password')) {
+        $original=Join-Path $base "development/backrest/$name"
+        $copy=Join-Path $keys $name
+        if (-not (Test-Path -LiteralPath $copy -PathType Leaf) -or (Get-FileHash -LiteralPath $original -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash) { throw 'Recovery key copy missing or differs. Preserve backup custody before retirement.' }
+    }
+    $protected+=$keys
+}
 $external=Join-Path $base 'development/backrest/repositories.env'
 if (Test-Path -LiteralPath $external) {
+    if (-not (Test-Path -LiteralPath $escrow)) { throw 'External database repositories require separately retained and verified recovery keys before retirement.' }
     foreach ($line in Get-Content -LiteralPath $external) {
         if ($line -notmatch "^DESKTOP_(APP|TEMPORAL)_BACKUP_DIR='([^']+)'$") { throw 'Unexpected external repository configuration.' }
         $protected+=$Matches[2]

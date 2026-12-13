@@ -1,6 +1,6 @@
 #Requires -Version 7
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$ImageLock,[switch]$AcceptManagementAuthority,[switch]$AcceptManagementStorageMigration)
+param([Parameter(Mandatory)][string]$ImageLock,[switch]$AcceptManagementAuthority,[switch]$AcceptManagementStorageMigration,[System.Collections.IDictionary]$PreparedImages)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if (-not $AcceptManagementAuthority) { throw 'Coolify management has Docker daemon authority; explicit acceptance required.' }
@@ -61,7 +61,12 @@ foreach ($name in $expected.Keys) {
 }
 Remove-Variable config
 # Build the reviewed derivative before stopping legacy services.
-docker @compose build coolify management-host
+if ($PreparedImages) {
+    foreach ($name in @('coolify','management')) {
+        $tag=if ($name -eq 'coolify') {'nuxt-layers/desktop-coolify:local'}else{'nuxt-layers/desktop-management:local'}
+        if ($PreparedImages[$name] -notmatch '^sha256:[a-f0-9]{64}$' -or (docker image inspect $tag --format '{{.Id}}').Trim() -ne $PreparedImages[$name]) { throw 'Prepared management image mismatch.' }
+    }
+} else { docker @compose build coolify management-host }
 & (Join-Path $PSScriptRoot 'prepare-desktop-management-data.ps1') -ImageLock $ImageLock -AcceptManagementAuthority -AcceptManagementStorageMigration:$AcceptManagementStorageMigration
 docker @compose up -d --no-build --wait --wait-timeout 300
 # Only the public host identity is read back; never print private credentials.
