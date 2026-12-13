@@ -2,7 +2,9 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PreparedPlan,
-    [string]$ReportRoot
+    [string]$ReportRoot,
+    [string]$ResumeAssessment,
+    [ValidateRange(60,3600)][int]$ScannerTimeoutSeconds=600
 )
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
@@ -55,25 +57,94 @@ $ReportRoot=(Resolve-Path -LiteralPath $ReportRoot).Path
 for ($p=Get-Item -LiteralPath $ReportRoot; $p; $p=$p.Parent) {
     if ($p.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Security report path contains a reparse point.' }
 }
-$directory=Join-Path $ReportRoot ([datetimeoffset]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')+'-'+[guid]::NewGuid().ToString('N'))
-$null=New-Item -ItemType Directory -Path $directory
-Write-Host "Security evidence: $directory"
+$planHash=(Get-FileHash -LiteralPath $planPath -Algorithm SHA256).Hash
 $version=(docker scout version | Out-String).Trim()
 if (-not $version) { throw 'Docker Scout version unavailable.' }
-$version | Set-Content -LiteralPath (Join-Path $directory 'scout-version.txt') -Encoding utf8
+if ($ResumeAssessment) {
+    $directory=(Resolve-Path -LiteralPath $ResumeAssessment).Path
+    if (-not (Test-InfrastructurePathWithin $directory $ReportRoot) -or $directory -eq $ReportRoot -or (Test-Path -LiteralPath (Join-Path $directory 'summary.json'))) {
+        throw 'Resume only an incomplete assessment under its original report root.'
+    }
+} else {
+    $directory=Join-Path $ReportRoot ([datetimeoffset]::UtcNow.ToString('yyyyMMddTHHmmssfffZ')+'-'+[guid]::NewGuid().ToString('N'))
+    $null=New-Item -ItemType Directory -Path $directory
+}
+for ($p=Get-Item -LiteralPath $directory; $p; $p=$p.Parent) {
+    if ($p.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Security assessment path contains a reparse point.' }
+}
+$guard=[IO.File]::Open((Join-Path $directory 'assessment.lock'),'OpenOrCreate','ReadWrite','None')
+try {
+$sessionPath=Join-Path $directory 'session.json'
+if ($ResumeAssessment) {
+    $session=Get-Content -LiteralPath $sessionPath -Raw | ConvertFrom-Json -AsHashtable
+    $started=[datetimeoffset]::Parse([string]$session.startedAt)
+    if ($session.planHash -ne $planHash -or $session.scoutVersion -cne $version -or $started -gt [datetimeoffset]::UtcNow -or $started -lt [datetimeoffset]::UtcNow.AddHours(-24)) {
+        throw 'Interrupted assessment does not match the current plan, scanner or freshness window.'
+    }
+} else {
+    $session=@{planHash=$planHash;scoutVersion=$version;startedAt=[datetimeoffset]::UtcNow.ToString('o')}
+    $session | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $sessionPath -Encoding utf8
+    $version | Set-Content -LiteralPath (Join-Path $directory 'scout-version.txt') -Encoding utf8
+}
+Write-Host "Security evidence: $directory"
 function Invoke-ScoutEvidence {
     param([string[]]$Arguments,[string]$LogPath)
-    # Scout uses exit code 2 to signal findings when --exit-code is supplied.
-    $PSNativeCommandUseErrorActionPreference=$false
-    docker scout @Arguments 2>&1 | Out-File -LiteralPath $LogPath -Encoding utf8
-    return $LASTEXITCODE
+    $start=[Diagnostics.ProcessStartInfo]::new()
+    $start.FileName=(Get-Command docker -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $start.UseShellExecute=$false
+    $start.RedirectStandardOutput=$true
+    $start.RedirectStandardError=$true
+    $start.ArgumentList.Add('scout')
+    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    $process=[Diagnostics.Process]::new()
+    $process.StartInfo=$start
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    Write-Host "  $($Arguments[0]): $([IO.Path]::GetFileName($LogPath))"
+    $launched=$false
+    $stdout=$null; $stderr=$null
+    try {
+        if (-not $process.Start()) { throw 'Cannot launch Docker Scout.' }
+        $launched=$true
+        $stdout=$process.StandardOutput.ReadToEndAsync()
+        $stderr=$process.StandardError.ReadToEndAsync()
+        while (-not $process.WaitForExit(5000)) {
+            if ($clock.Elapsed.TotalSeconds -ge $ScannerTimeoutSeconds) { throw "Scanner exceeded $ScannerTimeoutSeconds seconds." }
+            if ([int]$clock.Elapsed.TotalSeconds % 15 -lt 5) { Write-Host "    scanning ($([int]$clock.Elapsed.TotalSeconds)s elapsed)" }
+        }
+        Write-Host "    exit $($process.ExitCode) in $([math]::Round($clock.Elapsed.TotalSeconds,1))s"
+        return $process.ExitCode
+    } finally {
+        if ($launched -and -not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
+        if ($stdout -and $stderr) {
+            ($stdout.GetAwaiter().GetResult()+"`n"+$stderr.GetAwaiter().GetResult()) | Set-Content -LiteralPath $LogPath -Encoding utf8
+        }
+        $process.Dispose()
+    }
 }
+$index=0
 $results=@(foreach ($name in $references.Keys) {
+    $index++
+    Write-Host "[$index/$($references.Count)] $name"
     $reference=[string]$references[$name]
     $entry=[ordered]@{name=$name;reference=$reference;imageId=$null;role=if ($name -in $buildOnly) {'build-source'} else {'runtime'};state='error';reports=@{}}
     try {
         $id=Get-LocalInfrastructureImageId $reference
         $entry.imageId=$id
+        $checkpoint=Join-Path $directory "$name.result.json"
+        if ($ResumeAssessment -and (Test-Path -LiteralPath $checkpoint)) {
+            $previous=Get-Content -LiteralPath $checkpoint -Raw | ConvertFrom-Json -AsHashtable
+            $valid=$previous.name -ceq $name -and $previous.reference -ceq $reference -and $previous.imageId -ceq $id -and $previous.role -ceq $entry.role -and $previous.state -in @('no-fixable-critical-high-reported','fixable-critical-high') -and $previous.fixableExitCode -in @(0,2) -and $previous.state -eq $(if ($previous.fixableExitCode -eq 2) {'fixable-critical-high'} else {'no-fixable-critical-high-reported'})
+            foreach ($file in @("$name.fixable.txt","$name.cves.sarif.json","$name.spdx.json")) {
+                $report=Join-Path $directory $file
+                if (-not (Test-Path -LiteralPath $report -PathType Leaf) -or $previous.reports[$file] -ne (Get-FileHash -LiteralPath $report -Algorithm SHA256).Hash) { $valid=$false }
+            }
+            if ($valid) {
+                Write-Host "  validated checkpoint: $($previous.state)"
+                [pscustomobject]$previous
+                continue
+            }
+            throw "Checkpoint evidence differs for $name; start a fresh assessment."
+        }
         $target="local://$id"
         $fixable=Join-Path $directory "$name.fixable.txt"
         $all=Join-Path $directory "$name.cves.sarif.json"
@@ -94,12 +165,17 @@ $results=@(foreach ($name in $references.Keys) {
     } catch {
         $entry.error=$_.Exception.Message
     }
+    if ($entry.state -ne 'error') {
+        $entry | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$checkpoint.next" -Encoding utf8
+        [IO.File]::Move("$checkpoint.next",$checkpoint,$true)
+    }
+    Write-Host "  result: $($entry.state)"
     [pscustomobject]$entry
 })
 $blocked=@($results | Where-Object { $_.state -eq 'error' -or ($_.role -eq 'runtime' -and $_.state -ne 'no-fixable-critical-high-reported') })
 $summary=[ordered]@{
     schemaVersion=1;revision=$plan.revision;preparedPlanHash=(Get-FileHash -LiteralPath $planPath -Algorithm SHA256).Hash
-    lockHash=$plan.lockHash;assessedAt=[datetimeoffset]::UtcNow.ToString('o')
+    lockHash=$plan.lockHash;startedAt=$session.startedAt;assessedAt=[datetimeoffset]::UtcNow.ToString('o')
     scope='Prepared runtime and upstream source images; build-source findings require separate review and are not a runtime pass.'
     missingPreparedOntology=(-not [bool]$plan.images.ontology);missingPreparedPostgresBase=(-not [bool]$plan.images.postgresBase);missingPreparedProviders=(-not [bool]$plan.runtimeLock)
     state=if ($blocked.Count -or -not $plan.runtimeLock -or -not $plan.images.postgresBase -or -not $plan.images.ontology) { 'blocked' } else { 'scan-complete-review-required' }
@@ -109,3 +185,4 @@ $summary | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $direct
 $results | Select-Object name,imageId,state | Format-Table -AutoSize | Out-Host
 if ($summary.state -eq 'blocked') { throw "Security assessment blocked for $($blocked.Count) image(s); see $directory." }
 Write-Host 'No fixable critical/high findings reported for assessed runtime images; build-source findings remain visible. Residual CVEs, licences, provenance, execution authority and complete runtime coverage still require review.'
+} finally { $guard.Dispose() }

@@ -80,6 +80,8 @@ function Assert-PreparedSecurityReview {
         throw 'Security assessment does not cover this exact prepared plan.'
     }
     $observed=[datetimeoffset]::Parse([string]$assessment.assessedAt)
+    $started=[datetimeoffset]::Parse([string]$assessment.startedAt)
+    if ($started -gt $observed -or $started -lt [datetimeoffset]::UtcNow.AddHours(-24)) { throw 'Assessment start is outside the reviewed freshness window.' }
     $now=[datetimeoffset]::UtcNow
     if ($observed -lt $now.AddHours(-24) -or $observed -gt $now.AddMinutes(1)) {
         throw 'Security assessment is stale or has an invalid time; reassess and review.'

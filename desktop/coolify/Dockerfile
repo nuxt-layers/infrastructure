@@ -1,6 +1,22 @@
 # Desktop-only derivative of the exact reviewed upstream image.
 ARG COOLIFY_BASE=scratch
 ARG NODE_IMAGE=scratch
+# Rebuild Git LFS 3.8.1 with the fixed network module; retain the Alpine package and its inventory.
+ARG GO_IMAGE=golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34
+FROM ${GO_IMAGE} AS lfs
+ENV GOTOOLCHAIN=local CGO_ENABLED=0 GOFLAGS=-mod=mod
+WORKDIR /src
+RUN git init . \
+    && git fetch --depth 1 https://github.com/git-lfs/git-lfs.git a662a6dbfedf706cfa9fc7a5b7bcc7ba2e2c8a65 \
+    && git checkout --detach FETCH_HEAD \
+    && test "$(git rev-parse HEAD)" = a662a6dbfedf706cfa9fc7a5b7bcc7ba2e2c8a65 \
+    && go get golang.org/x/net@v0.62.0 \
+    && go mod download && go mod verify \
+    && mkdir -p /out \
+    && go build -mod=readonly -trimpath -buildvcs=true -ldflags='-s -w -X github.com/git-lfs/git-lfs/v3/config.GitCommit=v3.8.1-security' -o /out/git-lfs . \
+    && go version -m /out/git-lfs > /out/modules.txt \
+    && grep -E 'dep[[:space:]]+golang.org/x/net[[:space:]]+v0[.]62[.]0[[:space:]]' /out/modules.txt \
+    && cp go.mod go.sum LICENSE.md /out/
 FROM ${NODE_IMAGE} AS node
 FROM ${COOLIFY_BASE}
 ARG TARGETARCH
@@ -17,6 +33,8 @@ RUN set -eu; \
     mkdir -p /usr/share/nuxt-layers/build-evidence; \
     apk info -vv > /usr/share/nuxt-layers/build-evidence/alpine-runtime-packages.txt
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=lfs /out/git-lfs /usr/bin/git-lfs
+COPY --from=lfs /out/modules.txt /out/go.mod /out/go.sum /out/LICENSE.md /usr/share/nuxt-layers/build-evidence/git-lfs/
 # Upstream 4.7.10 bundles cloudflared 2026.11.2; replace the binary with
 # the verified newer release carrying x/net v0.62.0.
 RUN set -eu; \

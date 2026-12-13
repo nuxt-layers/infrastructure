@@ -5,6 +5,8 @@ param(
     [ValidateSet('Prepare','Assess','Install')][string]$Stage='Prepare',
     [string]$PreparedPlan,
     [string]$SecurityAssessment,
+    [string]$ResumeAssessment,
+    [ValidateRange(60,3600)][int]$ScannerTimeoutSeconds=600,
     [switch]$AcceptSecurityReview,
     [string]$DatabaseBackupRoot,
     [string]$RecoveryKeyDirectory,
@@ -34,9 +36,10 @@ New-Item -ItemType Directory -Force -Path $generation | Out-Null
 $guard=[IO.File]::Open((Join-Path $generation 'lifecycle.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     $planPath=Join-Path $generation 'prepared.json'
+    if ($ResumeAssessment -and $Stage -ne 'Assess') { throw 'ResumeAssessment is only valid with Assess.' }
     if ($Stage -eq 'Assess') {
         $assessmentPlan=if ($PreparedPlan) { $PreparedPlan } else { $planPath }
-        & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $assessmentPlan
+        & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $assessmentPlan -ResumeAssessment $ResumeAssessment -ScannerTimeoutSeconds $ScannerTimeoutSeconds
         return
     }
     $candidatePostgresBase="nuxt-layers/postgres-base:clean-$revision"
@@ -61,7 +64,7 @@ try {
             if ((Get-LocalInfrastructureImageId $candidateOntology) -ne $existing.images.ontology) { throw 'Prepared ontology image changed.' }
             Write-Host "Prepared candidate already available: $planPath"
             $existing | ConvertTo-Json -Depth 6
-            & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath
+            & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath -ScannerTimeoutSeconds $ScannerTimeoutSeconds
             return
         }
         foreach ($name in $lock.Keys) {
@@ -80,7 +83,7 @@ try {
         docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'application.build.json') --build-arg "POSTGRES_BASE=$candidatePostgresBase" -t $candidateBase (Join-Path $root 'postgres') | Out-Host
         docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'applicationBackup.build.json') --build-arg "POSTGRES_BASE=$candidateBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateApp (Join-Path $root 'desktop/backup') | Out-Host
         docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'temporalBackup.build.json') --build-arg "POSTGRES_BASE=$candidatePostgresBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateTemporal (Join-Path $root 'desktop/backup') | Out-Host
-        docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'coolify.build.json') --build-arg "COOLIFY_BASE=$($lock.COOLIFY_IMAGE)" --build-arg "NODE_IMAGE=$($lock.NODE_BUILD_IMAGE)" -t $candidateCoolify (Join-Path $root 'desktop/coolify') | Out-Host
+        docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'coolify.build.json') --build-arg "COOLIFY_BASE=$($lock.COOLIFY_IMAGE)" --build-arg "NODE_IMAGE=$($lock.NODE_BUILD_IMAGE)" --build-arg "GO_IMAGE=$($lock.GO_BUILD_IMAGE)" -t $candidateCoolify (Join-Path $root 'desktop/coolify') | Out-Host
         docker build --progress=plain --no-cache --sbom=true --provenance=mode=min --metadata-file (Join-Path $generation 'management.build.json') --build-arg "CLI_IMAGE=nuxt-layers/desktop-provider-docker-cli-image:clean-$revision" --build-arg "MANAGEMENT_BASE=$($lock.MANAGEMENT_BASE_IMAGE)" -t $candidateManagement (Join-Path $root 'desktop/management') | Out-Host
         & (Join-Path $PSScriptRoot 'build-desktop-ontology-image.ps1') -ImageLock $deps.ImageLock -JenaArchive $deps.JenaArchive -ImageTag $candidateOntology -ContextRoot $generation -MetadataFile (Join-Path $generation 'ontology.build.json')
         $buildEvidence=@{}
@@ -100,7 +103,7 @@ try {
         [IO.File]::Move("$planPath.next",$planPath)
         Write-Host "Prepared plan: $planPath"
         $plan | ConvertTo-Json -Depth 6
-        & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath
+        & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath -ScannerTimeoutSeconds $ScannerTimeoutSeconds
         return
     }
     if (-not ($AcceptReviewedDependencies -and $AcceptLocalResidualRisk -and $AcceptManagementAuthority -and $AcceptDatabaseRestart -and $ConfirmIndependentRecoveryCustody)) { throw 'Explicit dependency, local security, management, database restart and recovery custody approvals required.' }
@@ -114,7 +117,7 @@ try {
     if ((Get-LocalInfrastructureImageId $candidateOntology) -ne $plan.images.ontology) { throw 'Exact reviewed ontology image not available.' }
     Assert-PreparedSecurityReview -PlanPath $planPath -AssessmentPath $SecurityAssessment -AcceptSecurityReview:$AcceptSecurityReview
     # Fail closed on findings or an unavailable scanner before any installation mutation.
-    & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath
+    & (Join-Path $PSScriptRoot 'assess-desktop-security.ps1') -PreparedPlan $planPath -ScannerTimeoutSeconds $ScannerTimeoutSeconds
     Assert-CleanDesktopInfrastructure
     $repo=Resolve-IndependentInfrastructureDirectory $DatabaseBackupRoot $base
     $keys=Resolve-IndependentInfrastructureDirectory $RecoveryKeyDirectory $base
