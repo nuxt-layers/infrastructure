@@ -9,7 +9,7 @@ SELECT CASE
   WHEN current_setting('server_version_num')::integer / 10000 = 18
    AND (SELECT count(*) FROM pg_extension WHERE extname IN ('age', 'pg_textsearch', 'pgmq', 'pg_trgm', 'unaccent', 'vector')) = 6
    AND EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector' AND extversion = '0.8.7')
-   AND EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_textsearch' AND extversion = '1.5.1')
+   AND EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_textsearch' AND extversion = '1.6.1')
    AND EXISTS (SELECT 1 FROM pg_collation WHERE collprovider = 'i' AND collversion IS NOT NULL)
    AND getdatabaseencoding() = 'UTF8'
    AND position('pg_textsearch' in current_setting('shared_preload_libraries')) > 0

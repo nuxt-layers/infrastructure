@@ -1,6 +1,6 @@
 # PostgreSQL 18 extension image — development installation
 
-This Dockerfile builds Apache AGE 1.8.0 (PostgreSQL 18 tag), pg_textsearch 1.5.1, pgvector 0.8.7 and pgmq 1.13.0 against ICU-enabled PostgreSQL 18. It installs pg_cron from the PostgreSQL 18 package repository used by the official Debian image.
+This Dockerfile builds Apache AGE 1.8.0 (PostgreSQL 18 tag), pg_textsearch 1.6.1, pgvector 0.8.7 and pgmq 1.13.0 against ICU-enabled PostgreSQL 18. It installs pg_cron from the PostgreSQL 18 package repository used by the official Debian image.
 
 ## Local install / upgrade
 

@@ -6,7 +6,7 @@ BEGIN
  IF current_setting('server_version_num')::int / 10000 <> 18 OR getdatabaseencoding() <> 'UTF8'
     OR NOT EXISTS (SELECT 1 FROM pg_collation WHERE collprovider='i' AND collversion IS NOT NULL)
     OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='vector' AND extversion='0.8.7')
-    OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='pg_textsearch' AND extversion='1.5.1')
+    OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='pg_textsearch' AND extversion='1.6.1')
     OR (SELECT count(*) FROM pg_extension WHERE extname IN ('pg_trgm','unaccent')) <> 2
     OR NOT ('pg_textsearch' = ANY(regexp_split_to_array(current_setting('shared_preload_libraries'), '\s*,\s*')))
  THEN RAISE EXCEPTION 'Search provider prerequisites missing'; END IF;
