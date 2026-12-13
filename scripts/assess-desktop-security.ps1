@@ -131,7 +131,7 @@ $results=@(foreach ($name in $references.Keys) {
         $id=Get-LocalInfrastructureImageId $reference
         $entry.imageId=$id
         $checkpoint=Join-Path $directory "$name.result.json"
-        if ($ResumeAssessment -and (Test-Path -LiteralPath $checkpoint)) {
+        if ($ResumeAssessment -and $name -cne 'candidate-coolify' -and (Test-Path -LiteralPath $checkpoint)) {
             $previous=Get-Content -LiteralPath $checkpoint -Raw | ConvertFrom-Json -AsHashtable
             $valid=$previous.name -ceq $name -and $previous.reference -ceq $reference -and $previous.imageId -ceq $id -and $previous.role -ceq $entry.role -and $previous.state -in @('no-fixable-critical-high-reported','fixable-critical-high') -and $previous.fixableExitCode -in @(0,2) -and $previous.state -eq $(if ($previous.fixableExitCode -eq 2) {'fixable-critical-high'} else {'no-fixable-critical-high-reported'})
             foreach ($file in @("$name.fixable.txt","$name.cves.sarif.json","$name.spdx.json")) {
@@ -162,7 +162,33 @@ $results=@(foreach ($name in $references.Keys) {
             $entry.reports[[IO.Path]::GetFileName($file)]=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
         }
         $entry.state=if ($fixCode -eq 2) { 'fixable-critical-high' } else { 'no-fixable-critical-high-reported' }
+        $entry.effectiveFixableExitCode=$fixCode
+        if ($fixCode -eq 2 -and $name -ceq 'candidate-coolify' -and $entry.role -ceq 'runtime') {
+            $approval=Get-DesktopCloudflaredDecision
+            $finding=Get-CloudflaredRawFinding $id $fixable $approval.policy
+            if ($finding) {
+                $evidence=Get-CloudflaredBinaryEvidence $id $finding.platform $approval.policy
+                if (-not $evidence.manifestDigest.Substring(7).StartsWith($finding.digestPrefix,[StringComparison]::Ordinal)) { throw 'Scanner platform digest differs.' }
+                $timestamp=[datetimeoffset]::UtcNow.ToString('o')
+                $vexPath=Join-Path $directory "$name.openvex.json"
+                New-CloudflaredVexDocument $approval.policy $evidence $timestamp | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath $vexPath -Encoding utf8
+                $effective=Join-Path $directory "$name.effective-fixable.txt"
+                $tag="nuxt-layers/desktop-coolify:clean-$($plan.revision)"
+                if ((Get-LocalInfrastructureImageId $tag) -cne $id) { throw 'Prepared Coolify tag differs.' }
+                $effectiveCode=Invoke-ScoutEvidence -Arguments @('cves','--details','--locations','--only-severity','critical,high','--only-fixed','--exit-code','--platform',$finding.platform,'--vex-location',$vexPath,'--vex-author',$approval.policy.author,'--only-vex-affected',"local://$tag") -LogPath $effective
+                if ($effectiveCode -notin @(0,2) -or (Get-LocalInfrastructureImageId $tag) -cne $id) { throw 'VEX-aware Scout invocation failed or prepared image changed.' }
+                foreach ($file in @($vexPath,$effective)) {
+                    $entry.reports[[IO.Path]::GetFileName($file)]=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+                }
+                $entry.applicability=$evidence
+                $entry.applicability.policyHash=$approval.hash
+                $entry.applicability.timestamp=$timestamp
+                $entry.effectiveFixableExitCode=$effectiveCode
+                if ($effectiveCode -eq 0) { $entry.state='reviewed-not-affected' }
+            }
+        }
     } catch {
+        $entry.state='error'
         $entry.error=$_.Exception.Message
     }
     if ($entry.state -ne 'error') {
@@ -172,7 +198,7 @@ $results=@(foreach ($name in $references.Keys) {
     Write-Host "  result: $($entry.state)"
     [pscustomobject]$entry
 })
-$blocked=@($results | Where-Object { $_.state -eq 'error' -or ($_.role -eq 'runtime' -and $_.state -ne 'no-fixable-critical-high-reported') })
+$blocked=@($results | Where-Object { $_.state -eq 'error' -or ($_.role -eq 'runtime' -and $_.state -notin @('no-fixable-critical-high-reported','reviewed-not-affected')) })
 $summary=[ordered]@{
     schemaVersion=1;revision=$plan.revision;preparedPlanHash=(Get-FileHash -LiteralPath $planPath -Algorithm SHA256).Hash
     lockHash=$plan.lockHash;startedAt=$session.startedAt;assessedAt=[datetimeoffset]::UtcNow.ToString('o')
@@ -184,5 +210,5 @@ $summary=[ordered]@{
 $summary | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $directory 'summary.json') -Encoding utf8
 $results | Select-Object name,imageId,state | Format-Table -AutoSize | Out-Host
 if ($summary.state -eq 'blocked') { throw "Security assessment blocked for $($blocked.Count) image(s); see $directory." }
-Write-Host 'No fixable critical/high findings reported for assessed runtime images; build-source findings remain visible. Residual CVEs, licences, provenance, execution authority and complete runtime coverage still require review.'
+Write-Host 'No unresolved fixable critical/high findings in assessed runtime images; original findings and any approved applicability evidence remain visible. Build-source findings, residual CVEs, licences, provenance, execution authority and complete runtime coverage still require review.'
 } finally { $guard.Dispose() }
