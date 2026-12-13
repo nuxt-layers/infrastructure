@@ -8,6 +8,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $project = 'nuxt-layers-development'
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
+if (Test-Path -LiteralPath (Join-Path $dir 'application-upgrade-pending.json')) { throw 'Application upgrade recovery is pending. Do not recreate or retag the database; review DESKTOP-UPGRADE.md.' }
 if ((docker context show).Trim() -ne 'desktop-linux') { throw 'Select Docker Desktop Linux context first: docker context use desktop-linux' }
 if ((docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop engine required.' }
 if (-not $AcceptLocalResidualRisk) { throw 'First review local security limitations in docs/DEVELOPMENT.md; explicit -AcceptLocalResidualRisk required.' }
@@ -62,6 +63,12 @@ $expected = @{ 'postgres-app'=@(5432); 'postgres-temporal'=@(); temporal=@(7233)
 if ($secureTemporal) { $expected.jwks = @(); if (-not $rendered.networks.security.internal -or $rendered.services.temporal.environment.TEMPORAL_TLS_REQUIRE_CLIENT_AUTH -ne 'true') { throw 'Authenticated Temporal policy missing.' } }
 if (Compare-Object @($expected.Keys | Sort-Object) @($rendered.services.Keys | Sort-Object)) { throw 'Unexpected service set.' }
 if (-not $rendered.networks.persistence.internal) { throw 'Temporal persistence network must be internal.' }
+$runtime=Get-Content -Raw -LiteralPath (Join-Path $root 'hosting/application-runtime.json') | ConvertFrom-Json -AsHashtable
+$expectedCommand=@($runtime.command)
+if ($backrestEnabled) { $expectedCommand+=@($runtime.archiveCommand) }
+$appService=$rendered.services[$runtime.service]
+if (($appService.command | ConvertTo-Json -Compress) -ne ($expectedCommand | ConvertTo-Json -Compress) -or $appService.restart -ne $runtime.restart) { throw 'Application database runtime differs from shared policy.' }
+Remove-Variable appService
 foreach ($name in $expected.Keys) {
     $service = $rendered.services[$name]
     if ($service.privileged -or $service.network_mode -eq 'host' -or $service.devices -or $service.restart -ne 'unless-stopped') { throw "Unsafe service configuration: $name" }

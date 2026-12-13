@@ -15,6 +15,10 @@ docker image inspect nuxt-layers/postgres-extended:pg18-dev >/dev/null
 docker compose --env-file "$dir/coolify.env" -f "$root/hosting/compose.local.yaml" config --format json | python3 -c '
 import json,sys,re
 d=json.load(sys.stdin)
+with open(sys.argv[1],encoding="utf-8") as policy:
+    runtime=json.load(policy)
+app=d["services"][runtime["service"]]
+assert app["command"]==runtime["command"] and app["restart"]==runtime["restart"], "Application database runtime differs from shared policy"
 expected={"postgres-app":{5432},"postgres-temporal":set(),"temporal":{7233},"seaweedfs":{8333},"mailpit":{1025,8025}}
 assert set(d["services"])==set(expected), "Unexpected services"
 assert d["networks"]["persistence"]["internal"], "Persistence network must be internal"
@@ -31,5 +35,5 @@ for name,s in d["services"].items():
         assert re.search(r"@sha256:[a-f0-9]{64}$",s["image"]), "Unpinned image"
     assert s.get("restart")=="unless-stopped", "Persistent restart policy required"
 print("PASS: exact local service set, loopback ports, separate Temporal persistence and immutable upstream references.")
-'
+' "$root/hosting/application-runtime.json"
 echo 'Preflight only: no services started. Independent evidence and owner acceptance of residual risks are required before deployment.'

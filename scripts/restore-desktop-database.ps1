@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param([Parameter(Mandatory)][ValidateSet('Application','Temporal')][string]$Scope,
       [Parameter(Mandatory)][ValidatePattern('^[a-z][a-z0-9-]{2,30}$')][string]$RestoreId,
-      [ValidatePattern('^[0-9]{8}-[0-9]{6}F(?:_[0-9]{8}-[0-9]{6}[DI])?$')][string]$BackupSet)
+      [ValidatePattern('^[0-9]{8}-[0-9]{6}F(?:_[0-9]{8}-[0-9]{6}[DI])?$')][string]$BackupSet,
+      [ValidatePattern('^sha256:[0-9a-f]{64}$')][string]$ImageId)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or (docker context show).Trim() -ne 'desktop-linux' -or (docker info --format '{{.OperatingSystem}}').Trim() -notmatch 'Docker Desktop') { throw 'Docker Desktop Linux engine required.' }
@@ -15,6 +16,10 @@ try {
     $kind = if ($Scope -eq 'Application') { 'app' } else { 'temporal' }
     $user = if ($Scope -eq 'Application') { 'nuxt_bootstrap' } else { 'temporal_bootstrap' }
     $image = "nuxt-layers/desktop-$kind-backrest:local"
+    if ($ImageId) {
+        if ($Scope -ne 'Application' -or (docker image inspect --format '{{.Id}}' $ImageId).Trim() -ne $ImageId) { throw 'Reviewed local application restore image required.' }
+        $image=$ImageId
+    }
     $repo = "nuxt-layers-development_${kind}_backup"
     $target = "nl-restore-$kind-$RestoreId"
     $secret = Join-Path $dir "backrest/$kind-password"
@@ -29,15 +34,15 @@ try {
     if ($target -in @(docker volume ls --format '{{.Name}}') -or $target -in @(docker ps -a --format '{{.Names}}')) { throw 'Restore identifier already exists; choose an independent target.' }
     docker volume create --label 'nuxt-layers.scope=isolated-restore' $target | Out-Null
     $mounts = @('--network','none','--mount',"type=volume,src=$target,dst=/var/lib/postgresql", '--mount',$repositoryMount, '--mount',"type=bind,src=$secret,dst=/run/secrets/backrest_password,readonly")
-    docker run --rm @mounts --entrypoint /bin/sh $image -ec 'mkdir -p /var/lib/postgresql/18/docker; chown -R postgres:postgres /var/lib/postgresql; chmod 700 /var/lib/postgresql/18/docker'
+    docker run --rm --pull never @mounts --entrypoint /bin/sh $image -ec 'mkdir -p /var/lib/postgresql/18/docker; chown -R postgres:postgres /var/lib/postgresql; chmod 700 /var/lib/postgresql/18/docker'
     $args = @('--type=immediate','--target-action=promote')
     if ($BackupSet) { $args += "--set=$BackupSet" }
-    docker run --rm @mounts --user postgres --entrypoint /usr/local/bin/backrest $image @args restore
+    docker run --rm --pull never @mounts --user postgres --entrypoint /usr/local/bin/backrest $image @args restore
     # The generated restore command invokes pgBackRest directly. Supply its
     # cipher secret to the isolated PostgreSQL process without a command-line value.
     $server = @('postgres','-c','archive_mode=off','-c','listen_addresses=','-c','restore_command=backrest archive-get %f %p')
     if ($Scope -eq 'Application') { $server += @('-c','shared_preload_libraries=pg_textsearch,pg_cron','-c','cron.database_name=postgres','-c','cron.use_background_workers=on','-c','cron.launch_active_jobs=off') }
-    docker run -d --name $target --label 'nuxt-layers.scope=isolated-restore' @mounts --entrypoint /bin/sh $image -ec 'export PGBACKREST_REPO1_CIPHER_PASS="$(cat /run/secrets/backrest_password)"; exec docker-entrypoint.sh "$@"' sh @server | Out-Null
+    docker run -d --pull never --name $target --label 'nuxt-layers.scope=isolated-restore' @mounts --entrypoint /bin/sh $image -ec 'export PGBACKREST_REPO1_CIPHER_PASS="$(cat /run/secrets/backrest_password)"; exec docker-entrypoint.sh "$@"' sh @server | Out-Null
     $ready = $false
     for ($i=0;$i -lt 60;$i++) {
         try {

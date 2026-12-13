@@ -10,6 +10,7 @@ if ($env:DOCKER_HOST -or $env:DOCKER_CONTEXT -or $env:COMPOSE_FILE -or $env:COMP
 & (Join-Path $PSScriptRoot 'setup-local-windows.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $dir = Join-Path $env:LOCALAPPDATA 'NuxtLayers\development'
+if (Test-Path -LiteralPath (Join-Path $dir 'application-upgrade-pending.json')) { throw 'Application upgrade recovery is pending. Do not recreate or retag the database; review DESKTOP-UPGRADE.md.' }
 if (-not (Test-Path (Join-Path $dir 'development.env'))) { throw 'Provision development first.' }
 . (Join-Path $PSScriptRoot 'desktop-backup-repositories.ps1')
 Assert-NoLegacyDesktopProfile $dir

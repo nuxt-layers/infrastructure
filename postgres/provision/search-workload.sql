@@ -30,7 +30,7 @@ BEGIN
  THEN RAISE EXCEPTION 'Dedicated restricted non-owner search login required'; END IF;
  IF current_database() IN ('postgres','template0','template1','temporal','temporal_visibility','coolify')
     OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='vector' AND extversion='0.8.7')
-    OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='pg_textsearch' AND extversion='1.5.1')
+    OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='pg_textsearch' AND extversion='1.6.1')
  THEN RAISE EXCEPTION 'Reviewed application search database required'; END IF;
  IF statement_ms <= 0 OR lock_ms <= 0 OR lock_ms > statement_ms OR idle_ms <= 0
     OR work_mem_kb < 64 OR temp_file_kb <= 0 OR connections <= 0

@@ -22,3 +22,20 @@ $c=New-Config; $c.services.db.privileged=$true; Test-Policy $c $false 'privilege
 $c=New-Config; $c.services.db.volumes=@(@{type='bind';source='/var/run/docker.sock';target='/var/run/docker.sock'}); Test-Policy $c $false 'host socket mount denied'
 $c=New-Config; $c.services.db.Remove('mem_limit'); Test-Policy $c $false 'missing memory budget denied'
 $c=New-Config; $c.services.db.Remove('logging'); Test-Policy $c $false 'unbounded logging denied'
+# Shared application runtime policy; synthetic rendered configuration only.
+$c=New-Config
+$c.services['postgres-app']=$c.services.db
+$c.services.Remove('db')
+$runtime=Get-Content -Raw (Join-Path $PSScriptRoot '../hosting/application-runtime.json') | ConvertFrom-Json
+$c.services['postgres-app'].restart=$runtime.restart
+$c.services['postgres-app'].command=@($runtime.command)
+$c.services['postgres-app'].volumes=@(@{type='volume';source='data';target=$runtime.dataMount})
+Test-Policy $c $true 'shared application runtime accepted'
+$c.services['postgres-app'].command=@('postgres')
+Test-Policy $c $false 'missing application preload and maintenance policy denied'
+$c.services['postgres-app'].command=@($runtime.command)+@($runtime.archiveCommand)
+Test-Policy $c $false 'archive profile without independent repository denied'
+$c.services['postgres-app'].volumes+=@{type='volume';source='backup';target=$runtime.backupMount}
+$c.volumes=@{backup=@{external=$true}}
+$c.services['postgres-app'].secrets=@(@{source='cipher';target='backrest_password'})
+Test-Policy $c $true 'archive profile with external volume and secret reference accepted'
