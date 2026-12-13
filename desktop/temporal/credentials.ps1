@@ -107,6 +107,7 @@ http:
       headers:
         customRequestHeaders:
           Authorization: "Bearer TOKEN_PLACEHOLDER"
+          X-Forwarded-Proto: "https"
           Grpc-Metadata-Authorization: ""
           Authorization-Extras: ""
           Grpc-Metadata-Authorization-Extras: ""
