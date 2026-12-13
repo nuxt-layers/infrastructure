@@ -18,14 +18,14 @@ if (-not $AcceptRestore) { throw 'Explicit isolated recovery approval required.'
 Assert-DesktopInfrastructureEngine
 if ($Scope -in @('Application','Temporal')) {
     if (-not $RestoreId) { throw 'Unique isolated RestoreId required.' }
-    $args=@{Scope=$Scope;RestoreId=$RestoreId}
-    if ($BackupSet) { $args.BackupSet=$BackupSet }
-    if ($ImageId) { $args.ImageId=$ImageId }
+    $parameters=@{Scope=$Scope;RestoreId=$RestoreId}
+    if ($BackupSet) { $parameters.BackupSet=$BackupSet }
+    if ($ImageId) { $parameters.ImageId=$ImageId }
     if ($RecoveryRepository -or $RecoveryPasswordFile) {
         if (-not ($RecoveryRepository -and $RecoveryPasswordFile -and $BackupSet -and $ImageId)) { throw 'External recovery requires exact repository, separately held key, backup set and matching local image ID.' }
-        $args.RecoveryRepository=$RecoveryRepository;$args.RecoveryPasswordFile=$RecoveryPasswordFile
+        $parameters.RecoveryRepository=$RecoveryRepository;$parameters.RecoveryPasswordFile=$RecoveryPasswordFile
     }
-    & (Join-Path $PSScriptRoot 'restore-desktop-database.ps1') @args
+    & (Join-Path $PSScriptRoot 'restore-desktop-database.ps1') @parameters
     return
 }
 if ($RecoveryRepository -or $RecoveryPasswordFile -or $BackupSet -or $ImageId) { throw 'External exact-image recovery arguments apply only to databases.' }
@@ -37,8 +37,8 @@ if ($Scope -eq 'Files') {
 } else {
     if (-not $config.objectBackup -or -not $RestoreId) { throw 'Configured object repository and unique RestoreId required.' }
     $o=$config.objectBackup
-    $args=@{ImageLock=$config.imageLock;RepositoryDirectory=$o.repositoryDirectory;PasswordFile=$o.passwordFile;Operation='Restore';RestoreId=$RestoreId}
-    if ($Snapshot) { $args.Snapshot=$Snapshot }
-    & (Join-Path $PSScriptRoot 'invoke-desktop-object-backup.ps1') @args
+    $parameters=@{ImageLock=$config.imageLock;RepositoryDirectory=$o.repositoryDirectory;PasswordFile=$o.passwordFile;Operation='Restore';RestoreId=$RestoreId}
+    if ($Snapshot) { $parameters.Snapshot=$Snapshot }
+    & (Join-Path $PSScriptRoot 'invoke-desktop-object-backup.ps1') @parameters
 }
 Write-Host 'Isolated recovery operation completed; owner logical verification and separately authorised cutover required. No live promotion.'

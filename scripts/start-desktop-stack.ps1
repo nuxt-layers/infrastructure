@@ -45,7 +45,7 @@ if ((Test-Path (Join-Path $backup 'enabled')) -and -not (Test-Path (Join-Path $b
 if (-not (Test-Path (Join-Path $backup 'initial-backup-completed'))) {
     & (Join-Path $PSScriptRoot 'enable-desktop-database-backup.ps1') -PgBackRestVersion $PgBackRestVersion -BackupRoot $DatabaseBackupRoot -RecoveryKeyDirectory $RecoveryKeyDirectory -PreparedDatabaseImages $PreparedDatabaseImages -AcceptDatabaseRestart
 }
-& (Join-Path $PSScriptRoot 'start-desktop-management.ps1') -ImageLock $lockPath -AcceptManagementAuthority -AcceptManagementStorageMigration:$AcceptManagementStorageMigration
+& (Join-Path $PSScriptRoot 'start-desktop-management.ps1') -ImageLock $lockPath -AcceptManagementAuthority -AcceptManagementStorageMigration:$AcceptManagementStorageMigration -PreparedImages $PreparedDatabaseImages
 & (Join-Path $PSScriptRoot 'start-desktop-support.ps1') -ImageLock $lockPath -AcceptIngressTrustChange:$AcceptIngressTrustChange
 if ($JenaArchive) {
     & (Join-Path $PSScriptRoot 'prepare-desktop-ontology.ps1') -ImageLock $lockPath -JenaArchive $JenaArchive

@@ -78,11 +78,11 @@ services:
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${COOLIFY_REDIS_PASSWORD:?Required}
-    command: ["sh", "-ec", "if command -v valkey-server >/dev/null 2>&1; then server=valkey-server; else server=redis-server; fi; exec $server --save 20 1 --requirepass \"$$REDIS_PASSWORD\""]
+    command: ["sh", "-ec", "if command -v valkey-server >/dev/null 2>&1; then server=valkey-server; else server=redis-server; fi; exec $$server --save 20 1 --requirepass \"$$REDIS_PASSWORD\""]
     volumes: [control_cache:/data]
     networks: [control]
     healthcheck:
-      test: ["CMD-SHELL", "if command -v valkey-cli >/dev/null 2>&1; then cli=valkey-cli; else cli=redis-cli; fi; REDISCLI_AUTH=$REDIS_PASSWORD VALKEYCLI_AUTH=$REDIS_PASSWORD $cli ping | grep -qx PONG"]
+      test: ["CMD-SHELL", "if command -v valkey-cli >/dev/null 2>&1; then cli=valkey-cli; else cli=redis-cli; fi; REDISCLI_AUTH=$$REDIS_PASSWORD VALKEYCLI_AUTH=$$REDIS_PASSWORD $$cli ping | grep -qx PONG"]
       interval: 5s
       timeout: 3s
       retries: 20

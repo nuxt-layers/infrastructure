@@ -35,6 +35,8 @@ try {
     $candidateBase="nuxt-layers/postgres-extended:clean-$revision"
     $candidateApp="nuxt-layers/desktop-app-backrest:clean-$revision"
     $candidateTemporal="nuxt-layers/desktop-temporal-backrest:clean-$revision"
+    $candidateCoolify="nuxt-layers/desktop-coolify:clean-$revision"
+    $candidateManagement="nuxt-layers/desktop-management:clean-$revision"
     if ($Stage -eq 'Prepare') {
         $deps=& (Join-Path $PSScriptRoot 'prepare-desktop-dependencies.ps1')
         $lock=Get-Content -Raw -LiteralPath $deps.ImageLock | ConvertFrom-Json -AsHashtable
@@ -45,6 +47,7 @@ try {
             $existing=Get-Content -Raw -LiteralPath $planPath | ConvertFrom-Json -AsHashtable
             if ($existing.revision -ne $revision -or $existing.lockHash -ne (Get-FileHash -LiteralPath $deps.ImageLock -Algorithm SHA256).Hash -or
                 (Get-LocalInfrastructureImageId $candidateBase) -ne $existing.images.application -or (Get-LocalInfrastructureImageId $candidateApp) -ne $existing.images.applicationBackup -or (Get-LocalInfrastructureImageId $candidateTemporal) -ne $existing.images.temporalBackup) { throw 'Prepared candidate changed; preserve evidence and reconcile explicitly.' }
+            if ((Get-LocalInfrastructureImageId $candidateCoolify) -ne $existing.images.coolify -or (Get-LocalInfrastructureImageId $candidateManagement) -ne $existing.images.management) { throw 'Prepared management images changed.' }
             Write-Host "Prepared candidate already available: $planPath"
             $existing | ConvertTo-Json -Depth 6
             return
@@ -58,11 +61,13 @@ try {
         $pgBase=(Get-Content -LiteralPath (Join-Path $root 'postgres/extensions.lock') | Where-Object {$_ -match '^postgres_base='}) -replace '^postgres_base=',''
         if ($pgBase -notmatch '^postgres:18-bookworm@sha256:[a-f0-9]{64}$') { throw 'Reviewed PostgreSQL base required.' }
         docker build --build-arg "POSTGRES_BASE=$pgBase" --build-arg "PGBACKREST_VERSION=$($deps.PgBackRestVersion)" -t $candidateTemporal (Join-Path $root 'desktop/backup') | Out-Host
+        docker build --build-arg "COOLIFY_BASE=$($lock.COOLIFY_IMAGE)" -t $candidateCoolify (Join-Path $root 'desktop/coolify') | Out-Host
+        docker build --build-arg "CLI_IMAGE=$($lock.DOCKER_CLI_IMAGE)" -t $candidateManagement (Join-Path $root 'desktop/management') | Out-Host
         $plan=[ordered]@{
             schemaVersion=1;revision=$revision;preparedAt=[datetimeoffset]::UtcNow.ToString('o')
             imageLock=$deps.ImageLock;lockHash=(Get-FileHash -LiteralPath $deps.ImageLock -Algorithm SHA256).Hash
             jenaArchive=$deps.JenaArchive;pgBackRestVersion=$deps.PgBackRestVersion
-            images=@{application=(Get-LocalInfrastructureImageId $candidateBase);applicationBackup=(Get-LocalInfrastructureImageId $candidateApp);temporalBackup=(Get-LocalInfrastructureImageId $candidateTemporal)}
+            images=@{application=(Get-LocalInfrastructureImageId $candidateBase);applicationBackup=(Get-LocalInfrastructureImageId $candidateApp);temporalBackup=(Get-LocalInfrastructureImageId $candidateTemporal);coolify=(Get-LocalInfrastructureImageId $candidateCoolify);management=(Get-LocalInfrastructureImageId $candidateManagement)}
             qualification='Prepared image identities only; review actual dependency closure, provenance, security and compatibility before installation.'
         }
         $plan | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$planPath.next" -Encoding utf8
@@ -77,6 +82,7 @@ try {
     $plan=Get-Content -Raw -LiteralPath $planPath | ConvertFrom-Json -AsHashtable
     if ($plan.revision -ne $revision -or $plan.lockHash -ne (Get-FileHash -LiteralPath $plan.imageLock -Algorithm SHA256).Hash -or
         (Get-LocalInfrastructureImageId $candidateBase) -ne $plan.images.application -or (Get-LocalInfrastructureImageId $candidateApp) -ne $plan.images.applicationBackup -or (Get-LocalInfrastructureImageId $candidateTemporal) -ne $plan.images.temporalBackup) { throw 'Exact reviewed candidate is not available.' }
+    if ((Get-LocalInfrastructureImageId $candidateCoolify) -ne $plan.images.coolify -or (Get-LocalInfrastructureImageId $candidateManagement) -ne $plan.images.management) { throw 'Exact reviewed management images not available.' }
     Assert-CleanDesktopInfrastructure
     $repo=Resolve-IndependentInfrastructureDirectory $DatabaseBackupRoot $base
     $keys=Resolve-IndependentInfrastructureDirectory $RecoveryKeyDirectory $base
@@ -85,7 +91,7 @@ try {
     if ([IO.Path]::GetPathRoot($repo) -eq [IO.Path]::GetPathRoot($base)) { Write-Warning 'Same-drive storage is not disaster recovery. Independent physical custody remains your responsibility.' }
     if (($FileSourceDirectory -or $FileRepositoryDirectory -or $FilePasswordFile) -and -not ($FileSourceDirectory -and $FileRepositoryDirectory -and $FilePasswordFile)) { throw 'Supply all file recovery paths or none.' }
     if (($ObjectRepositoryDirectory -or $ObjectPasswordFile -or $AcceptObjectDowntime) -and -not ($ObjectRepositoryDirectory -and $ObjectPasswordFile -and $AcceptObjectDowntime)) { throw 'Supply all object recovery inputs or none.' }
-    $tags=@{'nuxt-layers/postgres-extended:pg18-dev'=$plan.images.application;'nuxt-layers/desktop-app-backrest:local'=$plan.images.applicationBackup;'nuxt-layers/desktop-temporal-backrest:local'=$plan.images.temporalBackup}
+    $tags=@{'nuxt-layers/postgres-extended:pg18-dev'=$plan.images.application;'nuxt-layers/desktop-app-backrest:local'=$plan.images.applicationBackup;'nuxt-layers/desktop-temporal-backrest:local'=$plan.images.temporalBackup;'nuxt-layers/desktop-coolify:local'=$plan.images.coolify;'nuxt-layers/desktop-management:local'=$plan.images.management}
     foreach ($tag in $tags.Keys) {
         if (@(docker image ls --filter "reference=$tag" --format '{{.ID}}').Count) {
             $previous=Get-LocalInfrastructureImageId $tag
@@ -107,8 +113,12 @@ try {
     if ($ObjectRepositoryDirectory) {
         $arguments.ObjectRepositoryDirectory=$ObjectRepositoryDirectory;$arguments.ObjectPasswordFile=$ObjectPasswordFile;$arguments.AcceptObjectDowntime=$true;$arguments.ObjectBackupHour=$ObjectBackupHour
     }
+    $intent=Join-Path $generation 'installation-pending.json'
+    if (Test-Path -LiteralPath $intent) { throw 'An earlier installation attempt needs explicit reconciliation; retain all evidence.' }
+    @{revision=$revision;startedAt=[datetimeoffset]::UtcNow.ToString('o');plan=$planPath} | ConvertTo-Json | Set-Content -LiteralPath $intent -Encoding utf8
     & (Join-Path $PSScriptRoot 'start-desktop-stack.ps1') @arguments
     $record=[ordered]@{schemaVersion=1;revision=$revision;preparedPlan=$planPath;installedAt=[datetimeoffset]::UtcNow.ToString('o');imageLock=$plan.imageLock;images=$plan.images;state='provisioned-not-accepted'}
     $record | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $base 'operations/installation.json') -Encoding utf8
+    Remove-Item -LiteralPath $intent
     Write-Host 'Clean candidate provisioned. Complete Coolify onboarding, recovery profiles and verification before acceptance.'
 } finally { $guard.Dispose() }
