@@ -10,23 +10,89 @@ RUN apt-get update \
 # Update the runtime without retaining the package installation tools.
 ENV NODE_VERSION=22.24.0
 WORKDIR /app
-RUN --mount=type=bind,from=node-release,source=/node.tar.gz,target=/tmp/node.tar.gz \
-    set -eu; \
-    test "$(dpkg --print-architecture)" = amd64; \
-    tar -xz -f /tmp/node.tar.gz -C /usr/local/bin --strip-components=2 node-v22.24.0-linux-x64/bin/node; \
-    test "$(node --version)" = v22.24.0; \
-    rm -rf /usr/local/lib/node_modules/npm; \
-    tar -xz -f /tmp/node.tar.gz -C /usr/local --strip-components=1 node-v22.24.0-linux-x64/lib/node_modules/npm; \
-    npm --version; \
-    npm pkg set 'overrides.proxy-addr=2.0.8' 'overrides.body-parser=1.20.9' 'overrides.zod=4.6.7' 'overrides.ws=8.23.0'; \
-    rm -rf node_modules common/node_modules apps/*/node_modules package-lock.json; \
-    npm install --package-lock-only --ignore-scripts --omit=dev --no-audit --no-fund; \
-    npm ci --omit=dev --no-audit --no-fund; \
-    node -e 'const fs=require("node:fs");const path=require("node:path");const fixed={"proxy-addr":"2.0.8","body-parser":"1.20.9","zod":"4.6.7","ws":"8.23.0"};const seen=new Set();function walk(p){for(const e of fs.readdirSync(p,{withFileTypes:true})){if(e.isDirectory()){walk(path.join(p,e.name));}else if(e.name==="package.json"&&e.isFile()){const v=JSON.parse(fs.readFileSync(path.join(p,e.name)));if(Object.hasOwn(fixed,v.name)){if(v.version!==fixed[v.name])throw Error(v.name+" "+v.version);seen.add(v.name);}}}}for(const dir of ["/app/node_modules","/app/common/node_modules","/app/apps/server/node_modules","/app/apps/mcp/node_modules","/app/apps/frontend/node_modules","/app/apps/metrics/node_modules"]){if(fs.existsSync(dir))walk(dir);}for(const name of Object.keys(fixed))if(!seen.has(name))throw Error("Missing "+name)'; \
-    mkdir -p /usr/share/nuxt-layers/build-evidence; \
-    cp package-lock.json /usr/share/nuxt-layers/build-evidence/valkey-admin-package-lock.json; \
-    rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v* /root/.npm; \
-    chown -R node:node /app; \
-    test ! -e /usr/local/lib/node_modules/npm; \
-    test "$(node --version)" = v22.24.0
+# The upstream production image contains common, server and MCP manifests,
+# not the complete development workspace. Retain its lock as the resolver input.
+RUN --mount=type=bind,from=node-release,source=/node.tar.gz,target=/tmp/node.tar.gz <<'REPAIR'
+set -eu
+test "$(dpkg --print-architecture)" = amd64
+tar -xz -f /tmp/node.tar.gz -C /usr/local/bin --strip-components=2 node-v22.24.0-linux-x64/bin/node
+test "$(node --version)" = v22.24.0
+rm -rf /usr/local/lib/node_modules/npm
+tar -xz -f /tmp/node.tar.gz -C /usr/local --strip-components=1 node-v22.24.0-linux-x64/lib/node_modules/npm
+
+# npm 10's Arborist can crash while constructing peer dependency sets.
+# Use a pinned, compatible npm 11 resolver only during this image build.
+cd /tmp
+npm install --global --prefix /tmp/valkey-npm --ignore-scripts --no-audit --no-fund npm@11.21.2
+resolver=/tmp/valkey-npm/lib/node_modules/npm/bin/npm-cli.js
+test "$(node "$resolver" --version)" = 11.21.2
+cd /app
+test -f package-lock.json
+node <<'MANIFEST'
+const fs = require('node:fs');
+const workspaces = ['common', 'apps/server', 'apps/mcp'];
+const fixed = {'proxy-addr':'2.0.8','body-parser':'1.20.9','zod':'4.6.7','ws':'8.23.0'};
+function read(path) { return JSON.parse(fs.readFileSync(path, 'utf8')); }
+function write(path, manifest) { fs.writeFileSync(path, JSON.stringify(manifest, null, 2) + '\n'); }
+const root = read('package.json');
+if (root.name !== 'valkey-admin' || root.version !== '1.4.0' ||
+    !Array.isArray(root.workspaces) || !workspaces.every(path => root.workspaces.includes(path))) {
+    throw Error('Unexpected upstream Valkey Admin production manifest');
+}
+root.workspaces = workspaces;
+delete root.devDependencies;
+root.dependencies = {...root.dependencies, ...fixed};
+write('package.json', root);
+for (const workspace of workspaces) {
+    const path = workspace + '/package.json';
+    const manifest = read(path);
+    delete manifest.devDependencies;
+    write(path, manifest);
+}
+MANIFEST
+
+# Resolve against the retained lock, then perform a frozen production install.
+# The fixed packages are direct exact requirements, compatible with the
+# upstream consumer ranges; no peer-dependency bypass or overrides are needed.
+rm -rf node_modules common/node_modules apps/*/node_modules
+node "$resolver" install --package-lock-only --ignore-scripts --omit=dev --no-audit --no-fund
+node "$resolver" ci --omit=dev --no-audit --no-fund
+
+# Verify the actual installed versions, including any nested copies.
+node <<'VERIFY'
+const fs = require('node:fs');
+const path = require('node:path');
+const fixed = {'proxy-addr':'2.0.8','body-parser':'1.20.9','zod':'4.6.7','ws':'8.23.0'};
+const seen = new Set();
+function walk(directory) {
+    for (const entry of fs.readdirSync(directory, {withFileTypes:true})) {
+        const file = path.join(directory, entry.name);
+        if (entry.isDirectory()) walk(file);
+        else if (entry.isFile() && entry.name === 'package.json') {
+            const manifest = JSON.parse(fs.readFileSync(file, 'utf8'));
+            if (Object.hasOwn(fixed, manifest.name)) {
+                if (manifest.version !== fixed[manifest.name]) {
+                    throw Error(file + ': expected ' + fixed[manifest.name] + ', found ' + manifest.version);
+                }
+                seen.add(manifest.name);
+            }
+        }
+    }
+}
+for (const directory of ['/app/node_modules','/app/common/node_modules','/app/apps/server/node_modules','/app/apps/mcp/node_modules','/app/apps/frontend/node_modules','/app/apps/metrics/node_modules']) {
+    if (fs.existsSync(directory)) walk(directory);
+}
+for (const name of Object.keys(fixed)) {
+    if (!seen.has(name)) throw Error('Missing ' + name);
+}
+VERIFY
+mkdir -p /usr/share/nuxt-layers/build-evidence
+node "$resolver" ls --all --omit=dev --json > /usr/share/nuxt-layers/build-evidence/valkey-admin-dependency-tree.json
+cp package-lock.json /usr/share/nuxt-layers/build-evidence/valkey-admin-package-lock.json
+rm -rf /tmp/valkey-npm /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v* /root/.npm
+chown -R node:node /app
+test ! -e /usr/local/lib/node_modules/npm
+test ! -e /tmp/valkey-npm
+test "$(node --version)" = v22.24.0
+REPAIR
 USER ${RUNTIME_USER}
