@@ -29,6 +29,10 @@ $admin=[bool]$lock.PGADMIN_IMAGE -and [bool]$lock.VALKEY_ADMIN_IMAGE -and [bool]
 if (-not $admin -and ($lock.PGADMIN_IMAGE -or $lock.VALKEY_ADMIN_IMAGE -or $lock.TEMPORAL_UI_IMAGE)) { throw 'Incomplete administration image selection.' }
 if ($admin) {
     if (-not (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/object-security.env'))) { throw 'Private object profile required before browser administration.' }
+    $security=Join-Path $env:LOCALAPPDATA 'NuxtLayers/development/temporal-security'
+    foreach ($file in @('ui-client/ca.crt','ui-client/client.crt','ui-client/client.key','ui-gateway/route.yaml')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $security $file) -PathType Leaf)) { throw 'Temporal UI credentials must be provisioned before support startup.' }
+    }
     & (Join-Path $PSScriptRoot 'prepare-desktop-administration.ps1') -SupportDirectory $dir -ImageLock $lock
     $lines+=@("PGADMIN_IMAGE=$($lock.PGADMIN_IMAGE)","VALKEY_ADMIN_IMAGE=$($lock.VALKEY_ADMIN_IMAGE)","TEMPORAL_UI_IMAGE=$($lock.TEMPORAL_UI_IMAGE)","SEAWEFS_IMAGE=$($lock.SEAWEFS_IMAGE)")
 } elseif (Test-Path -LiteralPath (Join-Path $dir 'administration')) { throw 'Existing administration profile requires its installed image lock.' }

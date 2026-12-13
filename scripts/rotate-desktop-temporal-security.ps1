@@ -36,8 +36,13 @@ try {
     $compose+=@(Get-DesktopCurrentTemporalOverlay $development $root)
     $state=@{scope=$Scope;rotationId=$id;previous=$previous;stage=$stage;requestedAt=[datetime]::UtcNow.ToString('o')}
     $state | ConvertTo-Json | Set-Content -LiteralPath $marker -Encoding utf8
+    $uiIds=@(docker ps -aq --filter 'label=com.docker.compose.project=nuxt-layers-support' --filter 'label=com.docker.compose.service=temporal-ui')
+    if ($uiIds.Count -gt 1) { throw 'Unexpected Temporal UI container identity.' }
+    if ($uiIds.Count) { docker stop $uiIds[0] | Out-Null }
     docker @compose stop temporal jwks
-    foreach ($folder in @('authority','public','server','operator','consumers')) {
+    $folders=@('authority','public','server','operator','consumers')
+    if (Test-Path -LiteralPath (Join-Path $stage 'ui-client')) { $folders+=@('ui-client','ui-gateway') }
+    foreach ($folder in $folders) {
         Copy-Item -LiteralPath (Join-Path $dir $folder) -Destination (Join-Path $previous $folder) -Recurse
         # Update in place: Windows lock files remain outside the mounted subdirectories.
         foreach ($file in Get-ChildItem -LiteralPath (Join-Path $stage $folder) -File -Recurse) {
@@ -52,6 +57,7 @@ try {
     # Release the operator lock before invoking the existing authenticated probe.
     $operatorGuard.Dispose();$operatorGuard=$null
     & (Join-Path $PSScriptRoot 'invoke-desktop-temporal-admin.ps1') -Namespace default -Operation Ensure
+    if ($uiIds.Count) { docker start $uiIds[0] | Out-Null }
     Remove-Item -LiteralPath $marker -Force
     Remove-Item -LiteralPath $stage -Recurse -Force
     Write-Host "Temporal $Scope rotation applied and default namespace observed. Reconnect consumers using their updated certificate, CA and token files."

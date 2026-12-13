@@ -37,6 +37,9 @@ while ($true) {
                 $count++
             } catch { $failed++ }
         }
+        if (Test-Path -LiteralPath /ui-gateway -PathType Container) {
+            try { Write-DesktopTemporalUiRoute /signer /ui-gateway; $count++ } catch { $failed++ }
+        }
         $outcome=if ($failed) { 'degraded' } else { 'observed' }
         Publish $outcome $count $failed
     } catch { Publish 'failed' $count ($failed+1) }

@@ -17,6 +17,14 @@ function New-DesktopTemporalRotationStage {
         New-DesktopTemporalLeaf (Join-Path $stage 'authority') 'temporal' (Join-Path $stage 'server') 'frontend' $true $false
         New-DesktopTemporalLeaf (Join-Path $stage 'authority') 'desktop-operator' (Join-Path $stage 'operator') 'client' $false $true
     }
+    if (Test-Path -LiteralPath (Join-Path $dir 'ui-client')) {
+        $client=Join-Path $stage 'ui-client'
+        $gateway=Join-Path $stage 'ui-gateway'
+        $null=New-Item -ItemType Directory -Path $client,$gateway
+        Copy-Item -LiteralPath (Join-Path $stage 'authority/ca.crt') -Destination (Join-Path $client 'ca.crt')
+        New-DesktopTemporalLeaf (Join-Path $stage 'authority') 'desktop-ui-reader' $client 'client' $false $true
+        Write-DesktopTemporalUiRoute (Join-Path $stage 'authority') $gateway
+    }
     foreach ($folder in Get-ChildItem -LiteralPath (Join-Path $dir 'consumers') -Directory) {
         if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected consumer directory.' }
         $m=Get-Content -LiteralPath (Join-Path $folder.FullName 'connection.json') -Raw | ConvertFrom-Json
