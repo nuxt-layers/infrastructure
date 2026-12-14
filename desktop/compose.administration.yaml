@@ -39,6 +39,14 @@ services:
       - "${DESKTOP_SUPPORT_DIR}/administration/pgadmin-password:/run/operator-password:ro"
       - "./administration/servers.json:/pgadmin4/servers.json:ro"
     networks: [administration]
+    # First start initialises its database before serving; make `up --wait` block until it answers.
+    healthcheck:
+      test: ["CMD","/venv/bin/python3","-c","import urllib.request; urllib.request.urlopen('http://localhost:8080/misc/ping', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 110s
+      start_interval: 2s
     security_opt: [no-new-privileges:true]
     mem_limit: 768m
     pids_limit: 128
