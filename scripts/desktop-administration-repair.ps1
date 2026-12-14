@@ -8,7 +8,9 @@ function Import-DesktopAdministrationRepair {
     $expected=Join-Path $priorDirectory 'prepared.json'
     if ((Resolve-Path -LiteralPath $PriorPlan).Path -cne (Resolve-Path -LiteralPath $expected).Path) { throw 'Use the original administration repair baseline plan.' }
     git -C $root merge-base --is-ancestor $priorRevision $Revision
-    $allowed=@('desktop/security/Dockerfile.pgadmin','desktop/security/Dockerfile.valkey-admin','desktop/security/Dockerfile.temporal-ui','scripts/desktop-provider-security.ps1','scripts/build-desktop-provider-images.ps1','scripts/install-infrastructure.ps1','scripts/assess-desktop-security.ps1','scripts/desktop-administration-repair.ps1','docs/INFRASTRUCTURE-LIFECYCLE.md')
+    $allowed=@('desktop/security/Dockerfile.pgadmin','desktop/security/Dockerfile.valkey-admin','desktop/security/Dockerfile.temporal-ui','scripts/desktop-provider-security.ps1','scripts/build-desktop-provider-images.ps1','scripts/install-infrastructure.ps1','scripts/assess-desktop-security.ps1','scripts/desktop-administration-repair.ps1','docs/INFRASTRUCTURE-LIFECYCLE.md',
+        # Runtime routing and verification only; no image build input.
+        'desktop/administration/routes.yaml','desktop/administration/verify-consumer-network.ps1','desktop/compose.administration.yaml','scripts/verify-desktop-administration.ps1')
     $changed=@(git -C $root diff --name-only $priorRevision $Revision)
     if (-not $changed.Count -or @($changed | Where-Object { $_ -cnotin $allowed }).Count) { throw 'Unrelated source changes invalidate this targeted repair. Use a new reviewed preparation.' }
     foreach ($path in $allowed[0..2]) { if ($path -cnotin $changed) { throw "Missing administration repair recipe: $path" } }
@@ -99,7 +101,7 @@ function Import-DesktopAdministrationRepair {
         if ($Revision -cne $partialRevision -and (Test-Path -LiteralPath $partialDirectory)) {
             git -C $root merge-base --is-ancestor $partialRevision $Revision
             $partialChanges=@(git -C $root diff --name-only $partialRevision $Revision)
-            if (@($partialChanges | Where-Object { $_ -cnotin @('desktop/security/Dockerfile.valkey-admin','scripts/desktop-administration-repair.ps1','docs/INFRASTRUCTURE-LIFECYCLE.md') }).Count) { throw 'Unrelated changes invalidate interrupted administration build reuse.' }
+            if (@($partialChanges | Where-Object { $_ -cnotin @('desktop/security/Dockerfile.valkey-admin','scripts/desktop-administration-repair.ps1','docs/INFRASTRUCTURE-LIFECYCLE.md','desktop/administration/routes.yaml','desktop/administration/verify-consumer-network.ps1','desktop/compose.administration.yaml','scripts/verify-desktop-administration.ps1') }).Count) { throw 'Unrelated changes invalidate interrupted administration build reuse.' }
             for ($parent=Get-Item -LiteralPath $partialDirectory; $parent; $parent=$parent.Parent) { if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Interrupted repair contains a reparse point.' } }
             $partialGuard=[IO.File]::Open((Join-Path $partialDirectory 'lifecycle.lock'),'OpenOrCreate','ReadWrite','None')
             try {
