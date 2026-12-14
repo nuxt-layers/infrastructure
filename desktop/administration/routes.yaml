@@ -68,7 +68,7 @@ http:
         servers: [{url: "http://mailpit-backend:8025"}]
     operator-pgadmin:
       loadBalancer:
-        servers: [{url: "http://pgadmin:80"}]
+        servers: [{url: "http://pgadmin:8080"}]
     operator-valkey:
       loadBalancer:
         servers: [{url: "http://valkey-admin:8080"}]
