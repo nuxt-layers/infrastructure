@@ -98,7 +98,11 @@ if (-not $ImageLock) {
     }
 }
 $lock=Get-Content -LiteralPath $ImageLock -Raw | ConvertFrom-Json -AsHashtable
-if ($lock.DOCKER_CLI_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') {
+# Installed runtime locks hold the exact prepared local provider image ID.
+if ($lock.DOCKER_CLI_IMAGE -match '^sha256:[a-f0-9]{64}$') {
+    . (Join-Path $PSScriptRoot 'desktop-provider-security.ps1')
+    Assert-DesktopRuntimeImage $lock.DOCKER_CLI_IMAGE 'DOCKER_CLI_IMAGE'
+} elseif ($lock.DOCKER_CLI_IMAGE -notmatch '^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$') {
     throw 'Reviewed Desktop CLI digest required to inspect the Coolify daemon directory.'
 }
 $image=$lock.DOCKER_CLI_IMAGE
