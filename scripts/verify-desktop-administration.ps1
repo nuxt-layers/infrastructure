@@ -14,7 +14,8 @@ $credential=('user = "operator:{0}"' -f $secret)
 foreach ($entry in @(@{host='pgadmin';path='/'},@{host='valkey-admin';path='/'},@{host='traefik';path='/dashboard/'},@{host='traefik';path='/api/overview'},@{host='seaweed-admin';path='/'},@{host='seaweed-filer';path='/'},@{host='seaweed-master';path='/'},@{host='seaweed-volume';path='/ui/index.html'},@{host='mailpit';path='/'},@{host='temporal-ui';path='/'},@{host='temporal-ui';path='/api/v1/namespaces/default'})) {
     $url="https://$($entry.host).development.test$($entry.path)"
     $resolve="$($entry.host).development.test:443:127.0.0.1"
-    $common=@('--silent','--show-error','--noproxy','*','--cacert',$ca,'--resolve',$resolve,'--max-time','15')
+    # Schannel cannot reach revocation data for the local development CA; trust remains pinned by --cacert.
+    $common=@('--silent','--show-error','--noproxy','*','--ssl-no-revoke','--cacert',$ca,'--resolve',$resolve,'--max-time','15')
     $status=@('--output','NUL','--write-out','%{http_code}')
     $code=(curl.exe @common @status $url | Out-String).Trim()
     if ($code -cne '401') { throw "Unauthenticated administration route not refused: $($entry.host) ($code)" }
