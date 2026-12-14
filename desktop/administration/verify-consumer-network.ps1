@@ -16,7 +16,7 @@ foreach ($entry in @(
     @{target='seaweed-admin';ports=@(12535)},
     @{target='mailpit';ports=@(8025)},
     @{target='mailpit-backend';ports=@(8025)},
-    @{target='pgadmin';ports=@(80,443)},
+    @{target='pgadmin';ports=@(80,443,8080)},
     @{target='valkey-admin';ports=@(8080)},
     @{target='temporal-ui';ports=@(8080)},
     @{target='temporal-ui-gateway';ports=@(8080)},

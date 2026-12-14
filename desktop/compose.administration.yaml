@@ -19,6 +19,8 @@ services:
     pull_policy: never
     restart: unless-stopped
     environment:
+      # no-new-privileges blocks binding port 80; pin the port pgAdmin falls back to.
+      PGADMIN_LISTEN_PORT: "8080"
       PGADMIN_DEFAULT_EMAIL: operator@development.test
       PGADMIN_DEFAULT_PASSWORD_FILE: /run/operator-password
       PGADMIN_CONFIG_ALLOW_SPECIAL_EMAIL_DOMAINS: "['test']"
