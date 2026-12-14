@@ -32,7 +32,7 @@ foreach ($entry in @(@{host='pgadmin';path='/'},@{host='valkey-admin';path='/'},
 foreach ($name in @('pgadmin','valkey-admin','application-relay','temporal-relay','control-relay','seaweed-admin','temporal-ui','temporal-ui-gateway','temporal-frontend-relay')) {
     $ids=@(docker ps -q --filter 'label=com.docker.compose.project=nuxt-layers-support' --filter "label=com.docker.compose.service=$name")
     if ($ids.Count -ne 1) { throw "Missing administration service: $name" }
-    $c=(docker inspect $ids[0] | ConvertFrom-Json -AsHashtable)[0]
+    $c=@(docker inspect $ids[0] | ConvertFrom-Json -AsHashtable)[0]
     if ($c.HostConfig.Privileged -or $c.HostConfig.NetworkMode -eq 'host' -or $c.HostConfig.RestartPolicy.Name -ne 'unless-stopped' -or $c.HostConfig.PublishAllPorts -or ($c.HostConfig.PortBindings -and $c.HostConfig.PortBindings.Count)) { throw "Unsafe administration container: $name" }
     if ($name -eq 'temporal-ui' -and ($c.NetworkSettings.Networks.Count -ne 1 -or -not $c.NetworkSettings.Networks.'nuxt-layers-support_temporal-ui-private')) { throw 'Temporal UI bypass network.' }
     if ($name -in @('pgadmin','valkey-admin') -and ($c.NetworkSettings.Networks.Count -ne 1 -or -not $c.NetworkSettings.Networks.'nuxt-layers-support_administration')) { throw "Administration UI bypass network: $name" }
