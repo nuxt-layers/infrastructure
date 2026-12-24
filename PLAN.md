@@ -159,3 +159,24 @@ Open, needing change or agreement outside the contract:
 - [ ] Product, Marketplace, Verification and Party: eligibility and representation interfaces are incomplete.
 - [ ] Legal Compliance and Privacy: purchase disclosure and retention projections need confirmation.
 - [ ] Enrolment, Membership, Course and Events: proposal and result mappings are unpublished.
+
+## Export contract faults and open reconciliation
+
+Recorded 24 December 2026. Authority: the [Export public contract](https://github.com/nuxt-layers/export/blob/master/CONTRACT.md). It is a target contract: nothing is implemented, tested or type-checked. Export needs no infrastructure.
+
+Faults found in the earlier partial contract and the conceptual design, and corrected before merge:
+
+- [x] The contract covered only document, workbook and visual generation through two operations.
+- [x] The design's string limit also applied to text inside Rich Text trees, which follows Rich Text's limits.
+- [x] The design did not say whether an empty infrastructure declaration could be published.
+- [x] The decimal digit limit, row and column size unit, unsupported-style rule and performance image sizes were missing.
+- [x] There was no mapping from the legacy rendering operations or guidance for the Publisher and Reporting adapters.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] Publisher: its capability declaration still records Export as unpublished.
+- [ ] Publisher: its file-generator port cannot pass locale, formula mode, date mode or raster settings, and its workbook and whiteboard need a Publisher-owned mapping.
+- [ ] Reporting: its contract and capability declaration still record Export as unpublished.
+- [ ] Reporting: its single representation-loss flag needs a Reporting-owned mapping to Export's named approvals.
+- [ ] Rich Text: its contract still records Export's contract as not published.
+- [ ] Rich Text: `validateRichTextTree`, which Export depends on, is not implemented.
