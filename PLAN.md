@@ -85,6 +85,28 @@ Retain the existing synthetic Mailpit installation and include the approved Zoho
 Use [the staged Desktop upgrade](docs/DESKTOP-UPGRADE.md) for the application PostgreSQL candidate. Inventory before changes; preserve project/volume/credential identities. Reconcile remaining production topology, provider releases, control-plane Redis/Valkey compatibility, controlled Temporal schema upgrades, proxy ownership, maintenance runtime and acceptance-only services using independently reviewed candidates. Do not infer production readiness from local provisioning.
 See [installation baseline and reconciliation boundaries](docs/INFRASTRUCTURE-BASELINE.md) for the reviewed release candidates and ordered remaining provider transitions.
 
+## Events contract faults and open reconciliation
+
+Recorded 24 December 2026. Authority: the [Events public contract](https://github.com/nuxt-layers/events/blob/master/CONTRACT.md), whose *Not yet resolvable* table is the current list of open gaps. It is a target contract: nothing is implemented, tested or type-checked. An affected feature stays unavailable until its gap closes.
+
+Faults found while preparing the contract and corrected before merge:
+
+- [x] Error categories differed from the Error Normalisation vocabulary.
+- [x] The restriction detail type conflicted with its input type, the permission type was undeclared and series preview could not preview cancellation.
+- [x] Setting keys in the conceptual design did not fit Configuration's key pattern.
+- [x] Asset was recorded as publishing no restriction read; its published `listRestrictions` is now mapped.
+- [x] Content Security verdicts and Integrations inbound evidence had no mapping.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] Facility: space qualification and restrictions are published only in the Booking-facing facet, which does not name Events as a caller.
+- [ ] Integrations: outbound provider operations are published only in the Booking-facing facet.
+- [ ] File Library and Content Security: no published operation resolves a file reference to a usability verdict.
+- [ ] Attendance: the activity source port passes no tenant or caller.
+- [ ] IAM Integration: combined caller and decision ports are not published for Events; the host binds the member ports.
+- [ ] Booking: its contract still records the Events provider version as unpublished.
+- [ ] Checkout: its reconciliation expects Events proposal and result mappings; Events owns no offer, price or commitment and provides neither.
+
 ## Payment Gateway contract faults and open reconciliation
 
 Recorded 24 December 2026. Authority: the [Payment Gateway public contract](https://github.com/nuxt-layers/payment-gateway/blob/master/CONTRACT.md), whose §14 is the current list of open gaps. It is a target contract: nothing is implemented, tested or type-checked. An affected operation is refused until its gap closes.
