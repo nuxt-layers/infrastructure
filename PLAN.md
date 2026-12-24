@@ -137,3 +137,26 @@ Open, needing change or agreement outside the contract:
 - [ ] Product, Marketplace, Verification and Party: eligibility and representation interfaces are incomplete.
 - [ ] Legal Compliance and Privacy: purchase disclosure and retention projections need confirmation.
 - [ ] Enrolment, Membership, Course and Events: proposal and result mappings are unpublished.
+
+## Federation contract faults and open reconciliation
+
+Recorded 24 December 2026. Authority: the [Federation public contract](https://github.com/nuxt-layers/federation/blob/master/CONTRACT.md), whose §19 is the current list of open items. It is a target contract: nothing is implemented, tested or type-checked. An item blocks the named operation in production, not independent development.
+
+Faults found while preparing the contract and corrected:
+
+- [x] The design required Ed25519 transport signatures through Cryptographic, which published no such profile. The design and Cryptographic's contract now provide `ed25519-transport-v1`.
+- [x] Accepted records did not identify their origin, so a consumer could not check eligibility.
+- [x] The content screening port was a placeholder rather than Content Security's published interface.
+- [x] First contact, sender identification, manifest signing, key rotation, collection destinations and the route for public replies were unstated.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] Moderation: only a Comments Engine binding is published; no general referral and decision interface.
+- [ ] Verification: only a Comments Engine binding is published; no general issuer finding interface.
+- [ ] IAM Integration: scoped resolution is a target addition without a capability declaration; group scope unconfirmed.
+- [ ] Audit, Privacy, Legal Compliance and Configuration: contracts are targets; binding adapters are unproved.
+- [ ] Site Hosting and Integrations: no general interface; needed only where those options are selected.
+- [ ] Policy authority: no accepted provider.
+- [ ] Search: its contract still says Federation publishes none, and its declaration requires Federation as unpublished.
+- [ ] Publishing domains: no projection schema is published by Assessment, Course, Events, Job, Marketplace, Product or others.
+- [ ] Cryptographic: the acceptance test specification still names exactly seven profiles, and the security review does not cover the new one.
