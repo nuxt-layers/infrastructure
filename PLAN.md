@@ -80,6 +80,34 @@ Existing technical documents remain the current local command/fixture references
 
 Retain the existing synthetic Mailpit installation and include the approved Zoho CPaaS transactional reference route in shared environment definitions, guarded live acceptance and production activation. Complete account/region and provider assurance, sender DNS, independently scoped credentials, network policy and Mailer live-mode acceptance before enabling. See [email provider selection and activation](docs/EMAIL-PROVIDERS.md). No live provider change is required for the existing PostgreSQL search upgrade.
 
+## Logistics contract faults and open reconciliation
+
+Recorded 24 December 2026. Authority: the [Logistics public contract](https://github.com/nuxt-layers/logistics/blob/master/CONTRACT.md), whose *Outstanding reconciliation* table lists provider gaps. It is a target contract: nothing is implemented, tested or type-checked. An affected mode holds or refuses until its gap closes.
+
+Faults found while preparing the contract and corrected before merge:
+
+- [x] Setting keys and permission names in the conceptual design did not fit the platform patterns.
+- [x] The conceptual design did not record Policy consumption, estimates over proposed legs or the consumer evidence projection.
+- [x] Audit definition families and capture tiers were missing.
+- [x] Checkout's published `FulfilmentPort` was missed; the contract now satisfies it.
+- [x] Carrier callbacks were specified as raw provider requests instead of Integrations evidence delivery.
+
+Open in the Logistics contract:
+
+- [ ] `obligations.party` is mapped to Party's facet, which is published for Subscription only; Party is missing from *Outstanding reconciliation*.
+- [ ] `default-origin` may be unset and is described as a planning default, but Checkout delivery options depend on it; the unset result is undefined.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] Order: unit codes on obligation lines and a read admitting Logistics.
+- [ ] Party: a party fact read admitting Logistics.
+- [ ] Warehouse: physical readiness and handover reads.
+- [ ] Facility: passage eligibility.
+- [ ] Employment, Workforce Scheduling and Verification: engagement, shift and qualified findings.
+- [ ] Task: task assignment.
+- [ ] IAM Integration: reconciled caller and decision ports; the host binds the member ports.
+- [ ] Infrastructure: the catalogue has no key-custody resource, which Logistics declares.
+
 ## Existing installation upgrade and production equivalence
 
 Use [the staged Desktop upgrade](docs/DESKTOP-UPGRADE.md) for the application PostgreSQL candidate. Inventory before changes; preserve project/volume/credential identities. Reconcile remaining production topology, provider releases, control-plane Redis/Valkey compatibility, controlled Temporal schema upgrades, proxy ownership, maintenance runtime and acceptance-only services using independently reviewed candidates. Do not infer production readiness from local provisioning.
