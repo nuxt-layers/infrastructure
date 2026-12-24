@@ -85,17 +85,55 @@ Retain the existing synthetic Mailpit installation and include the approved Zoho
 Use [the staged Desktop upgrade](docs/DESKTOP-UPGRADE.md) for the application PostgreSQL candidate. Inventory before changes; preserve project/volume/credential identities. Reconcile remaining production topology, provider releases, control-plane Redis/Valkey compatibility, controlled Temporal schema upgrades, proxy ownership, maintenance runtime and acceptance-only services using independently reviewed candidates. Do not infer production readiness from local provisioning.
 See [installation baseline and reconciliation boundaries](docs/INFRASTRUCTURE-BASELINE.md) for the reviewed release candidates and ordered remaining provider transitions.
 
-## Open artefact contract faults — Checkout
+## Payment Gateway contract faults and open reconciliation
 
-Recorded 24 December 2026 from the provider and consumer reconciliation in the [Checkout public contract](https://github.com/nuxt-layers/checkout/blob/master/CONTRACT.md). These are gaps in artefact contracts, not infrastructure build work, and no infrastructure requirement changes. A test substitute can stand in for each; live integration cannot until the owning artefact publishes it.
+Recorded 24 December 2026. Authority: the [Payment Gateway public contract](https://github.com/nuxt-layers/payment-gateway/blob/master/CONTRACT.md), whose §14 is the current list of open gaps. It is a target contract: nothing is implemented, tested or type-checked. An affected operation is refused until its gap closes.
 
-- [ ] Order: submission of a confirmed purchase, read-back and cancellation request; only read facets are published.
-- [ ] Order or Billing: grant of authority to collect payment.
-- [ ] Payment Gateway: Checkout route discovery, initiation, capture, void, refund, customer action, provider return and read-back.
-- [ ] Payment Gateway design and contract: information-only provider hand-off; express retrieval of a wallet address stays unavailable without it.
-- [ ] Pricing: firm quotes and promotion holds.
-- [ ] Product, Marketplace, Verification and Party: eligibility and representation.
-- [ ] Logistics: delivery and collection options.
-- [ ] Shopping Basket: proposal and conversion of verified outcomes.
-- [ ] Legal Compliance and Privacy: confirm purchase disclosure and retention projections.
-- [ ] Enrolment, Membership, Course and Events: proposal and result mappings.
+Faults found in the first version of the contract and corrected before merge:
+
+- [x] Four event names differed from the conceptual design.
+- [x] The scheduled task shape differed from the platform `{ name, every, run }` shape.
+- [x] No way to select a customer return target.
+- [x] Operations subject to policy approval could not carry the approval evidence; void and cancel did not require a reason.
+- [x] HTTP encoding, provider adapter inputs for methods, mandates and information hand-off, and embedded component properties were incomplete.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] Party: representation check carries no money amount or qualification.
+- [ ] Verification: no payment qualified-finding facet.
+- [ ] Integrations: no adapter registration facet or payment observation schema.
+- [ ] IAM Integration: mapping of step-up to `assurance_required` unconfirmed.
+- [ ] Order and Checkout: partial contracts; Checkout does not declare payment options or information hand-off consumption.
+- [ ] Billing: own intent and receipt shapes need a Billing-owned mapping.
+- [ ] Accounting: its contract expects Gateway to call into it; Gateway instead expects Accounting to read its events and evidence.
+- [ ] Subscription: facet refund has no procedure field; three scope kinds are refused.
+- [ ] Scheduler: source-owned handler bindings are not declared.
+- [ ] Booking: its payment verification port needs a Booking-owned mapping from the Booking facet.
+- [ ] Infrastructure: catalogue secret custody, key custody and controlled provider egress for every target before live payment composition.
+
+## Checkout contract faults and open reconciliation
+
+Recorded 24 December 2026. Authority: the [Checkout public contract](https://github.com/nuxt-layers/checkout/blob/master/CONTRACT.md), whose §10 records provider reconciliation. It is a target contract: nothing is implemented, tested or type-checked.
+
+Faults found in the first version of the contract and corrected before merge:
+
+- [x] The background task schedule could not express sweep intervals under one minute.
+- [x] The state table let an abandoned session reopen.
+- [x] A zero-price proposal had no way to carry its quote, and digest calculation was undefined.
+- [x] Export field names and layout, contact field names, the handling of provider and policy results and the English message catalogue were missing.
+- [x] Guest retry permission and parts of the Subscription facet projection were unclear.
+
+Open, needing a change to the Checkout contract (providers published since it was written):
+
+- [ ] Payment Gateway: §10 still says Checkout operations and the information hand-off are unpublished; the contract does not declare consumption of its payment options or information hand-off.
+- [ ] Logistics: §10 still lists fulfilment options as unpublished; its contract now offers an adapter for them.
+- [ ] Shopping Basket: §10 still lists it as identifiers only; its optional checkout lookup by Basket preparation and correlation identifiers has no declared Checkout answer.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] Order: submission of a confirmed purchase, read-back and cancellation request are unpublished.
+- [ ] Order or Billing: no published grant of authority to collect payment.
+- [ ] Pricing: firm quotes and promotion holds are unpublished.
+- [ ] Product, Marketplace, Verification and Party: eligibility and representation interfaces are incomplete.
+- [ ] Legal Compliance and Privacy: purchase disclosure and retention projections need confirmation.
+- [ ] Enrolment, Membership, Course and Events: proposal and result mappings are unpublished.
