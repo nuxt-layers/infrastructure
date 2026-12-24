@@ -111,6 +111,33 @@ Open, needing change or agreement outside the contract:
 - [ ] Booking: its payment verification port needs a Booking-owned mapping from the Booking facet.
 - [ ] Infrastructure: catalogue secret custody, key custody and controlled provider egress for every target before live payment composition.
 
+## Checkout contract faults and open reconciliation
+
+Recorded 24 December 2026. Authority: the [Checkout public contract](https://github.com/nuxt-layers/checkout/blob/master/CONTRACT.md), whose §10 records provider reconciliation. It is a target contract: nothing is implemented, tested or type-checked.
+
+Faults found in the first version of the contract and corrected before merge:
+
+- [x] The background task schedule could not express sweep intervals under one minute.
+- [x] The state table let an abandoned session reopen.
+- [x] A zero-price proposal had no way to carry its quote, and digest calculation was undefined.
+- [x] Export field names and layout, contact field names, the handling of provider and policy results and the English message catalogue were missing.
+- [x] Guest retry permission and parts of the Subscription facet projection were unclear.
+
+Open, needing a change to the Checkout contract (providers published since it was written):
+
+- [ ] Payment Gateway: §10 still says Checkout operations and the information hand-off are unpublished; the contract does not declare consumption of its payment options or information hand-off.
+- [ ] Logistics: §10 still lists fulfilment options as unpublished; its contract now offers an adapter for them.
+- [ ] Shopping Basket: §10 still lists it as identifiers only; its optional checkout lookup by Basket preparation and correlation identifiers has no declared Checkout answer.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] Order: submission of a confirmed purchase, read-back and cancellation request are unpublished.
+- [ ] Order or Billing: no published grant of authority to collect payment.
+- [ ] Pricing: firm quotes and promotion holds are unpublished.
+- [ ] Product, Marketplace, Verification and Party: eligibility and representation interfaces are incomplete.
+- [ ] Legal Compliance and Privacy: purchase disclosure and retention projections need confirmation.
+- [ ] Enrolment, Membership, Course and Events: proposal and result mappings are unpublished.
+
 ## Export contract faults and open reconciliation
 
 Recorded 24 December 2026. Authority: the [Export public contract](https://github.com/nuxt-layers/export/blob/master/CONTRACT.md). It is a target contract: nothing is implemented, tested or type-checked. Export needs no infrastructure.
