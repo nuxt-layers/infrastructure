@@ -84,3 +84,18 @@ Retain the existing synthetic Mailpit installation and include the approved Zoho
 
 Use [the staged Desktop upgrade](docs/DESKTOP-UPGRADE.md) for the application PostgreSQL candidate. Inventory before changes; preserve project/volume/credential identities. Reconcile remaining production topology, provider releases, control-plane Redis/Valkey compatibility, controlled Temporal schema upgrades, proxy ownership, maintenance runtime and acceptance-only services using independently reviewed candidates. Do not infer production readiness from local provisioning.
 See [installation baseline and reconciliation boundaries](docs/INFRASTRUCTURE-BASELINE.md) for the reviewed release candidates and ordered remaining provider transitions.
+
+## Open artefact contract faults — Checkout
+
+Recorded 24 December 2026 from the provider and consumer reconciliation in the [Checkout public contract](https://github.com/nuxt-layers/checkout/blob/master/CONTRACT.md). These are gaps in artefact contracts, not infrastructure build work, and no infrastructure requirement changes. A test substitute can stand in for each; live integration cannot until the owning artefact publishes it.
+
+- [ ] Order: submission of a confirmed purchase, read-back and cancellation request; only read facets are published.
+- [ ] Order or Billing: grant of authority to collect payment.
+- [ ] Payment Gateway: Checkout route discovery, initiation, capture, void, refund, customer action, provider return and read-back.
+- [ ] Payment Gateway design and contract: information-only provider hand-off; express retrieval of a wallet address stays unavailable without it.
+- [ ] Pricing: firm quotes and promotion holds.
+- [ ] Product, Marketplace, Verification and Party: eligibility and representation.
+- [ ] Logistics: delivery and collection options.
+- [ ] Shopping Basket: proposal and conversion of verified outcomes.
+- [ ] Legal Compliance and Privacy: confirm purchase disclosure and retention projections.
+- [ ] Enrolment, Membership, Course and Events: proposal and result mappings.
