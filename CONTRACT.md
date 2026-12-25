@@ -21,6 +21,10 @@ The assessed Desktop development profile provisions all ten approved provider in
 
 Containers use their explicitly assigned networks, not Windows loopback. Do not join the private Temporal database or Coolify control networks. Host composition translates these provider details into each artefact's public ports.
 
+## Site Hosting route provider (Desktop, operator-run)
+
+Site Hosting publishes a desired route plan and accepts observations through its route provider port. On the Desktop profile that provider is operator-run: `scripts/configure-desktop-ingress.ps1` publishes or withdraws one exact `development.test` route and its certificate, and its output is desired state only. An operator workload with a verified identity, declared to Site Hosting as `routeProviderId`, reads the plan with `getDesiredRoutes`, applies it with that script, verifies the hostname, route target, certificate and withdrawal separately, and only then calls `reportRouteObservation`. No automated reporter exists, so no name becomes active without that step. Acceptance gate `SH-01` remains open.
+
 ## Lifecycle
 
 - Install: scripts/install-infrastructure.ps1 -Stage Prepare resolves and pulls reviewed images and builds uniquely tagged candidates without changing existing installations. The explicit Install stage requires the exact prepared plan, a successful current security assessment, explicit operator review, clean installation state and independent backup/key custody. Assess rechecks the prepared images without rebuilding or pulling. See [installation lifecycle](docs/INFRASTRUCTURE-LIFECYCLE.md).
