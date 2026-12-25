@@ -49,7 +49,7 @@ Temporal gRPC: `127.0.0.1:7233`; Temporal Web UI: <http://127.0.0.1:8080>. Postg
 - The development Temporal container uses upstream `auto-setup`; production MUST use `temporalio/server` and a controlled, versioned schema migration job.
 - A local cache may use UNLOGGED tables only for regenerable data; permanent session, authorisation and outbox records require durable storage.
 - `pgmq` transport and LISTEN/NOTIFY signalling must not be mistaken for Temporal persistence or business workflow ownership.
-- Do not route infrastructure backups to the Hetzner application object-storage bucket; that bucket is reserved for application files and images.
+- Do not route infrastructure backups to the production application object-storage bucket; that bucket is reserved for application files and images.
 - Production access to PostgreSQL and Temporal must be private, with credential isolation, TLS across trust boundaries, tested backups and explicit deployment approval.
 
 See [local consuming-application connections](docs/APPLICATION-INTEGRATION.md), `PLAN.md` and `RESOURCES.md`. No new runtime acceptance is claimed by the Phase 1 documentation baseline.
@@ -62,4 +62,6 @@ See [Temporal acceptance](docs/TEMPORAL-ACCEPTANCE.md) for the startup, workflow
 
 [Eight-phase plan](PLAN.md) · [Requirements INF-R01–INF-R210](docs/REQUIREMENTS.md) · [Artefact traceability](docs/ARTEFACT-TRACEABILITY.md) · [Technology and environment inventory](docs/TECHNOLOGY.md) · [Acceptance gates](docs/ACCEPTANCE.md).
 
-Full local provisioning at zero additional expenditure. Production Hetzner activation is deferred until agreed local MVP acceptance and explicit owner approval. Mandatory local security failures block production release; production-specific verification remains necessary.
+Full local provisioning at zero additional expenditure. Production activation is deferred until agreed local MVP acceptance and explicit owner approval. Mandatory local security failures block production release; production-specific verification remains necessary.
+
+Production is self-hosted and not tied to a supplier: any suitable VPS (Hetzner is one example), with S3-compatible object storage or AWS S3.

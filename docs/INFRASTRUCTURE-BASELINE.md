@@ -1,14 +1,14 @@
 # Installation baseline and reconciliation boundaries
 
-Reviewed 13 December 2026 against repository and the owner's read-only Desktop inventory. One installation has one independent technical and security authority; Compose groups are lifecycle boundaries, not separate installations. Docker Desktop is a disposable development environment. Retain the separate native Linux installation boundary and never transfer local credentials, data or trust into Hetzner.
+Reviewed 13 December 2026 against repository and the owner's read-only Desktop inventory. One installation has one independent technical and security authority; Compose groups are lifecycle boundaries, not separate installations. Docker Desktop is a disposable development environment. Retain the separate native Linux installation boundary and never transfer local credentials, data or trust into production.
 
-| Responsibility | Desktop clean candidate | Native/Hetzner target |
+| Responsibility | Desktop clean candidate | Native/production VPS target |
 |---|---|---|
 | Management | Coolify 4.7.10 derivative, private PostgreSQL 15.20 and Valkey 7.2.17 behind existing redis service alias | Native Coolify; separate control DB/cache; verify Valkey compatibility and independent management recovery before adoption |
 | Ingress | Traefik 3.8.2, CoreDNS 1.15.0, nginx 1.30.9 local synthetic site and local CA | One reviewed Traefik, native/public DNS, ACME/private PKI; local fixtures excluded |
 | Application persistence | PostgreSQL 18.7 extended image, pgBackRest 2.60.1 | Same reviewed extension and archive runtime; independent repository |
 | Workflow | Temporal server and matching admin-tools 1.32.3, separate PostgreSQL 18.7, mTLS and JWKS | Inactive private workflow profile, explicit initial migration and separate backup/key custody |
-| Object storage | SeaweedFS 4.57 | Hetzner S3; common Storage contract, separately approved resources and recovery |
+| Object storage | SeaweedFS 4.57 | S3-compatible storage or AWS S3; common Storage contract, separately approved resources and recovery |
 | Email | Mailpit 1.35.1 synthetic | Approved Zoho CPaaS transactional transport; no live activation here |
 | Recovery | pgBackRest, restic 0.20.0, separate keys and scoped database/file/object repositories | Same recovery principles and independently held protected repositories |
 | UTC | Existing Windows Time plus authenticated chrony NTS witness | Native Linux chrony/NTS, same qualified evidence contract |

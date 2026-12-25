@@ -5,7 +5,7 @@ Zero additional local spend. Exact versions, licensing for selected builds, tran
 | Facility | Local / production direction | Status |
 |---|---|---|
 | Docker / Compose | Windows development and Linux acceptance; same deployment manifests where practical | Retain |
-| Linux / Coolify / Traefik | Local Linux VM (existing hardware), Coolify and Traefik; production Hetzner VPS only after approval | Selected target; VM/resources unverified |
+| Linux / Coolify / Traefik | Local Linux VM (existing hardware), Coolify and Traefik; production VPS (any suitable supplier, for example Hetzner) only after approval | Selected target; VM/resources unverified |
 | DNS / TLS | CoreDNS and step-ca candidates locally; public DNS/ACME after activation | Evaluate |
 | PostgreSQL | 18 application; separately persisted Temporal DB 18 compatibility candidate | Retain; verify support |
 | Extensions | Retain AGE, PGMQ, pg_cron; provision pg_textsearch, pgvector, pg_trgm, unaccent and ICU | Verify exact releases and ABI; no global schema |
@@ -13,7 +13,7 @@ Zero additional local spend. Exact versions, licensing for selected builds, tran
 | Pool / cache | Native pools; PgBouncer conditional; in-process or PostgreSQL regenerable cache | Evaluate |
 | MQ alternatives | NATS JetStream; Redis-compatible cache only justified separately | Conditional |
 | Temporal | Controlled server/schema migration, worker and optional UI | Selected supported profile |
-| S3 | SeaweedFS local single-node; Hetzner S3 production; RustFS fallback only if acceptance fails | Approved; no parallel candidates by default |
+| S3 | SeaweedFS local single-node; S3-compatible storage or AWS S3 in production; RustFS fallback only if acceptance fails | Approved; no parallel candidates by default |
 | Ontology | Apache Jena bounded RDF/OWL profile and SHACL, isolated Java runtime; no unrestricted SPARQL or second authority | Approved |
 | File backup | restic encrypted independent target | Approved |
 | DB backup | pgBackRest separate app and Temporal recovery | Approved |
@@ -38,7 +38,7 @@ Apply governing ADR-0020 upon adoption. Prefer Node crypto, Web Crypto and OpenS
 |---|---|---|
 | Network and hosting | Linux/Coolify/Traefik, synthetic DNS and CA/ACME | Public DNS, certificates, firewall, region |
 | Database and execution | Same scoped roles, extension versions and controlled migrations; isolated fixtures | Real provider sizing, backup and compatibility |
-| Object storage | SeaweedFS with same Storage adapter and policy suite | Hetzner S3 actual behaviour/regions |
+| Object storage | SeaweedFS with same Storage adapter and policy suite | Selected production S3 provider's actual behaviour/regions |
 | External providers | Captured SMTP, simulated APIs and Stripe Sandbox; explicitly approved isolated Zoho CPaaS live acceptance | Zoho CPaaS transactional SMTP, approved real routes, provider assurance and live credential segregation |
 | Recovery | Independent local backup target and restore drills | Independently protected remote backup and RPO/RTO |
 | Cryptography | Same mandatory policy, synthetic keys, negative tests, actual negotiated protocols | External protocol/provider compatibility and custody assurance |

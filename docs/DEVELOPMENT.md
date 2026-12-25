@@ -35,4 +35,4 @@ Temporal persistence has no published port. See LOCAL-BACKEND.md for shared conf
 
 ## Hosting profile
 
-See LOCAL-BACKEND.md and HOSTING-OPERATIONS.md. Keep its volumes and credentials separate from Docker Desktop; use the same underlying service composition, not simultaneous deployment. Hetzner activation remains deferred.
+See LOCAL-BACKEND.md and HOSTING-OPERATIONS.md. Keep its volumes and credentials separate from Docker Desktop; use the same underlying service composition, not simultaneous deployment. Production activation remains deferred.
