@@ -231,3 +231,27 @@ Open, needing change or agreement outside the contract:
 - [ ] Search: its contract still says Federation publishes none, and its declaration requires Federation as unpublished.
 - [ ] Publishing domains: no projection schema is published by Assessment, Course, Events, Job, Marketplace, Product or others.
 - [ ] Cryptographic: the acceptance test specification still names exactly seven profiles, and the security review does not cover the new one.
+
+## Integrations contract faults and open reconciliation
+
+Recorded 25 December 2026. Authority: the [Integrations public contract](https://github.com/nuxt-layers/integrations/blob/master/CONTRACT.md), with the list kept in its [plan](https://github.com/nuxt-layers/integrations/blob/master/PLAN.md). It is a target contract: nothing is implemented, tested or type-checked. An affected operation is refused until its item closes.
+
+Faults found in the first version of the contract and corrected:
+
+- [x] Time assurance was expected from Clock, which reports none; the host now supplies it.
+- [x] Setting declaration was modelled as a run-time call, and setting keys did not meet Configuration's key format.
+- [x] Permission names did not meet the `resource:action` form that Authorisation registers.
+- [x] Search was modelled as accepting pushes; it pulls from a source.
+- [x] Privacy, Policy and Workflow calls lacked identifiers those providers require.
+- [x] Provider bindings did not say which published operation fills each host port.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] IAM Integration: the shared resource shape requires a tenant and owning group, so installation-scoped actions are denied.
+- [ ] IAM Integration: no capability declaration is published.
+- [ ] Payment Gateway: its contract reports no adapter registration facet or payment observation schema; confirm that Integrations' `contributions` satisfies it.
+- [ ] Asset: its port has an `authenticate` operation with no counterpart in Integrations.
+- [ ] Accounting, Inventory, Reviews, Location, Workflow, Billing and other consumers: each binds its own port to Integrations in its own package.
+- [ ] API Gateway: the callback ingress contract is outstanding.
+- [ ] Audit and Configuration: they can optionally use Integrations, which requires them. The architecture rule on optional cycles is open.
+- [ ] Infrastructure: catalogue secret custody and restricted provider egress for every target, with HTTPS callback ingress, an isolated adapter runtime and protected temporary staging where those options are selected.
