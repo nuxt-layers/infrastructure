@@ -173,20 +173,20 @@ Faults found in the first version of the contract and corrected before merge:
 - [x] Export field names and layout, contact field names, the handling of provider and policy results and the English message catalogue were missing.
 - [x] Guest retry permission and parts of the Subscription facet projection were unclear.
 
-Open, needing a change to the Checkout contract (providers published since it was written):
+Reconciled with providers published after the first version ([Checkout #6](https://github.com/nuxt-layers/checkout/pull/6)):
 
-- [ ] Payment Gateway: §10 still says Checkout operations and the information hand-off are unpublished; the contract does not declare consumption of its payment options or information hand-off.
-- [ ] Logistics: §10 still lists fulfilment options as unpublished; its contract now offers an adapter for them.
-- [ ] Shopping Basket: §10 still lists it as identifiers only; its optional checkout lookup by Basket preparation and correlation identifiers has no declared Checkout answer.
+- [x] Payment Gateway: payment options, payment operations and the information hand-off are mapped to a target adapter.
+- [x] Logistics: delivery options use the adapter its contract offers; collection and appointment options come from the service owner.
+- [x] Shopping Basket: the optional checkout lookup has a declared Checkout answer.
 
 Open, needing change or agreement outside the contract:
 
 - [ ] Order: submission of a confirmed purchase, read-back and cancellation request are unpublished.
-- [ ] Order or Billing: no published grant of authority to collect payment.
-- [ ] Pricing: firm quotes and promotion holds are unpublished.
+- [ ] Order or Billing: no published grant of authority to collect payment, so paid routes stay unavailable.
+- [x] Pricing: a target binding for quotes and promotion holds is published; an accepted implementation is still required.
 - [ ] Product, Marketplace, Verification and Party: eligibility and representation interfaces are incomplete.
 - [ ] Legal Compliance and Privacy: purchase disclosure and retention projections need confirmation.
-- [ ] Enrolment, Membership, Course and Events: proposal and result mappings are unpublished.
+- [ ] Enrolment, Membership and Course: proposal and result mappings are unpublished. Events is neither a proposal source nor a commitment owner.
 
 ## Export contract faults and open reconciliation
 
