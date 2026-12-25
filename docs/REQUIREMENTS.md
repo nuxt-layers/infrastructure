@@ -4,7 +4,7 @@ Owner-approved programme direction, 27 November 2026. IDs preserve the 210-item 
 
 | ID | Requirement | Phase | Source / area |
 |---|---|---|---|
-| INF-R01 | Hetzner VPS target; no activation before MVP | 4 | Hosting |
+| INF-R01 | Self-hosted VPS target, any suitable supplier (for example Hetzner); no activation before MVP | 4 | Hosting |
 | INF-R02 | Coolify deployment management | 4 | Hosting |
 | INF-R03 | Docker images and Compose | 4 | Hosting |
 | INF-R04 | Separate development acceptance production | 4 | Hosting |
@@ -40,7 +40,7 @@ Owner-approved programme direction, 27 November 2026. IDs preserve the 210-item 
 | INF-R34 | NATS JetStream alternative | 3 | Execution |
 | INF-R35 | Redis-compatible cache alternative only if justified | 3 | Execution |
 | INF-R36 | Worker readiness recovery graceful shutdown | 3 | Execution |
-| INF-R37 | Hetzner S3 application files/images | 6 | Storage |
+| INF-R37 | S3-compatible or AWS S3 application files/images | 6 | Storage |
 | INF-R38 | Public private uploads and application-file backup buckets | 6 | Storage |
 | INF-R39 | Scoped credentials | 6 | Storage |
 | INF-R40 | Lifecycle and multipart cleanup | 6 | Storage |

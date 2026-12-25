@@ -2,7 +2,7 @@
 
 **New clean installations:** use [the consolidated infrastructure lifecycle](INFRASTRUCTURE-LIFECYCLE.md). Prepare and review all candidate images before retirement. The specialist commands below describe existing installation reconciliation and individual provider operations; do not use them to bypass fresh-install preparation or independent recovery custody.
 
-This is the everyday Windows backend, independently of native Debian/Coolify and future Hetzner. It uses the Docker Desktop Linux engine only. Do not start the native Debian stack concurrently, modify its installation, share credentials/volumes or activate public infrastructure.
+This is the everyday Windows backend, independently of native Debian/Coolify and the future production VPS. It uses the Docker Desktop Linux engine only. Do not start the native Debian stack concurrently, modify its installation, share credentials/volumes or activate public infrastructure.
 
 ## Prepare and install the approved candidate
 

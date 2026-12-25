@@ -1,6 +1,6 @@
 # Infrastructure Build Plan
 
-Authority: [nuxt-layers/architecture](https://github.com/nuxt-layers/architecture), master reviewed `e9dac240c16891fcbed9669228dac6cd5cde9c3c`; governing PR #6 merged. Infrastructure is not a software artefact or Nuxt Layer. Zero additional local spend; no Hetzner account or paid activation before explicit owner-approved local MVP acceptance.
+Authority: [nuxt-layers/architecture](https://github.com/nuxt-layers/architecture), master reviewed `e9dac240c16891fcbed9669228dac6cd5cde9c3c`; governing PR #6 merged. Infrastructure is not a software artefact or Nuxt Layer. Zero additional local spend; no production provider account or paid activation before explicit owner-approved local MVP acceptance.
 
 ## Phase 1 — Requirements and reconciliation
 - [x] Establish [requirements](docs/REQUIREMENTS.md), [93-artefact traceability](docs/ARTEFACT-TRACEABILITY.md), [technology and environment inventory](docs/TECHNOLOGY.md), [acceptance specification](docs/ACCEPTANCE.md).
@@ -41,7 +41,7 @@ Authority: [nuxt-layers/architecture](https://github.com/nuxt-layers/architectur
 - [x] Author fail-closed rendered production manifest policy checker and local VM/operator runbook; execution and actual provider controls pending.
 - [x] Author Linux host prerequisite/resource inspection and inactive private application database production candidate. No provisioning or operational acceptance claimed.
 - [ ] Provision production-representative local Linux VM using existing equipment, Coolify/Traefik, private networking, host security, resource budgets, secrets, UTC/NTP/NTS and qualified status.
-- [ ] Prepare Hetzner installation/production manifests without activating paid services; separate profiles, no dev credentials/override, exact provider assurance and region evidence.
+- [ ] Prepare supplier-neutral production VPS installation/production manifests without activating paid services; separate profiles, no dev credentials/override, exact provider assurance and region evidence.
 - [ ] Crypto inventory, approved profiles and negative isolation parity; capacity and no-cost verification.
 
 ## Phase 5 — Recovery
@@ -58,7 +58,7 @@ Authority: [nuxt-layers/architecture](https://github.com/nuxt-layers/architectur
 - [x] Author actual Traefik file-provider multi-site TLS, forwarded-header and route withdrawal/reapplication acceptance; no Docker socket or ACME connection. Owner at 872968d passed initial TLS routes and forwarded-header protection on Traefik 3.8.0 (sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17); withdrawal failed (stale route returned 200). Native Linux tmpfs route publication and corrected HTTP alias-header configuration: owner acceptance passed at 93fd39e for apply, withdraw, reapply, trusted TLS, forwarded-header boundary and cleanup. Alias-header-specific and local ACME fixtures subsequently passed above; Coolify operational acceptance remains outstanding.
 - [x] Author offline payment lifecycle, merchant isolation, idempotency and signed callback model fixture. Owner acceptance passed at bbc161a: offline transitions, merchant scope, idempotency and callback replay/tamper/expiry. Not Stripe interoperability or connector acceptance.
 - [x] Owner acceptance passed at 9f422b7: signed S3 CRUD, invalid/anonymous rejection, authorised bucket read/write, explicit cross-bucket read/list/write/delete denial, unchanged protected object and absent denied write, SMTP capture, restart persistence and cleanup. SeaweedFS digest 7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9; Mailpit digest 23a2ef85bc50853ab3093645d1d64679afd8887e89da5e48a88940c172591a4e. Exact release/security review, adapter parity and remaining S3 gates pending.
-- [ ] SeaweedFS single-node local S3, repeatable buckets/credentials and same Storage adapter tests; Hetzner S3 configuration only.
+- [ ] SeaweedFS single-node local S3, repeatable buckets/credentials and same Storage adapter tests; production S3 configuration only.
 - [x] Owner reported OIDC, HTTP fault simulation, DNS and local TLS acceptance passed at baseline 9e8be93; exact commands/evidence remain in the fixture references. No Coolify or ACME acceptance implied.
 - [ ] Local DNS/CA/ACME and Site Hosting multi-site route/TLS reconciliation.
 - [ ] SMTP/OIDC/API/fault fixtures, Stripe sandbox and offline simulator; connector implementation coordinated with artefact owners.
@@ -72,7 +72,7 @@ Authority: [nuxt-layers/architecture](https://github.com/nuxt-layers/architectur
 
 ## Phase 8 — Acceptance
 - [ ] Execute A01–A12 locally; record unresolved/failed gates, production-specific differences, deployment/recovery instructions and resource budgets.
-- [ ] Agree platform MVP separately; verify integrated user journeys and obtain explicit owner approval before Hetzner account/activation. Run production-specific acceptance afterwards.
+- [ ] Agree platform MVP separately; verify integrated user journeys and obtain explicit owner approval before production provider account/activation. Run production-specific acceptance afterwards.
 
 Existing technical documents remain the current local command/fixture references; historical acceptance claims are not newly verified. No assistant test/build execution; CI or owner validates.
 
