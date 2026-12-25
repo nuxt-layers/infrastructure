@@ -64,4 +64,4 @@ See [Temporal acceptance](docs/TEMPORAL-ACCEPTANCE.md) for the startup, workflow
 
 Full local provisioning at zero additional expenditure. Production activation is deferred until agreed local MVP acceptance and explicit owner approval. Mandatory local security failures block production release; production-specific verification remains necessary.
 
-Production is self-hosted and not tied to a supplier: any suitable VPS (Hetzner is one example), with S3-compatible object storage or AWS S3.
+Production is self-hosted and not tied to a supplier: any suitable VPS (Hetzner is one example), with S3-compatible object storage or AWS S3. Data may be held outside the UK where UK data-protection law permits, including in the EU and EEA ([ADR-0014](https://github.com/nuxt-layers/architecture/blob/master/docs/decisions/ADR-0014-hosting-and-storage-providers.md)).
