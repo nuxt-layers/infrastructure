@@ -80,10 +80,60 @@ Existing technical documents remain the current local command/fixture references
 
 Retain the existing synthetic Mailpit installation and include the approved Zoho CPaaS transactional reference route in shared environment definitions, guarded live acceptance and production activation. Complete account/region and provider assurance, sender DNS, independently scoped credentials, network policy and Mailer live-mode acceptance before enabling. See [email provider selection and activation](docs/EMAIL-PROVIDERS.md). No live provider change is required for the existing PostgreSQL search upgrade.
 
+## Logistics contract faults and open reconciliation
+
+Recorded 24 December 2026. Authority: the [Logistics public contract](https://github.com/nuxt-layers/logistics/blob/master/CONTRACT.md), whose *Outstanding reconciliation* table lists provider gaps. It is a target contract: nothing is implemented, tested or type-checked. An affected mode holds or refuses until its gap closes.
+
+Faults found while preparing the contract and corrected before merge:
+
+- [x] Setting keys and permission names in the conceptual design did not fit the platform patterns.
+- [x] The conceptual design did not record Policy consumption, estimates over proposed legs or the consumer evidence projection.
+- [x] Audit definition families and capture tiers were missing.
+- [x] Checkout's published `FulfilmentPort` was missed; the contract now satisfies it.
+- [x] Carrier callbacks were specified as raw provider requests instead of Integrations evidence delivery.
+
+Open in the Logistics contract:
+
+- [ ] `obligations.party` is mapped to Party's facet, which is published for Subscription only; Party is missing from *Outstanding reconciliation*.
+- [ ] `default-origin` may be unset and is described as a planning default, but Checkout delivery options depend on it; the unset result is undefined.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] Order: unit codes on obligation lines and a read admitting Logistics.
+- [ ] Party: a party fact read admitting Logistics.
+- [ ] Warehouse: physical readiness and handover reads.
+- [ ] Facility: passage eligibility.
+- [ ] Employment, Workforce Scheduling and Verification: engagement, shift and qualified findings.
+- [ ] Task: task assignment.
+- [ ] IAM Integration: reconciled caller and decision ports; the host binds the member ports.
+- [ ] Infrastructure: the catalogue has no key-custody resource, which Logistics declares.
+
 ## Existing installation upgrade and production equivalence
 
 Use [the staged Desktop upgrade](docs/DESKTOP-UPGRADE.md) for the application PostgreSQL candidate. Inventory before changes; preserve project/volume/credential identities. Reconcile remaining production topology, provider releases, control-plane Redis/Valkey compatibility, controlled Temporal schema upgrades, proxy ownership, maintenance runtime and acceptance-only services using independently reviewed candidates. Do not infer production readiness from local provisioning.
 See [installation baseline and reconciliation boundaries](docs/INFRASTRUCTURE-BASELINE.md) for the reviewed release candidates and ordered remaining provider transitions.
+
+## Events contract faults and open reconciliation
+
+Recorded 24 December 2026. Authority: the [Events public contract](https://github.com/nuxt-layers/events/blob/master/CONTRACT.md), whose *Not yet resolvable* table is the current list of open gaps. It is a target contract: nothing is implemented, tested or type-checked. An affected feature stays unavailable until its gap closes.
+
+Faults found while preparing the contract and corrected before merge:
+
+- [x] Error categories differed from the Error Normalisation vocabulary.
+- [x] The restriction detail type conflicted with its input type, the permission type was undeclared and series preview could not preview cancellation.
+- [x] Setting keys in the conceptual design did not fit Configuration's key pattern.
+- [x] Asset was recorded as publishing no restriction read; its published `listRestrictions` is now mapped.
+- [x] Content Security verdicts and Integrations inbound evidence had no mapping.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] Facility: space qualification and restrictions are published only in the Booking-facing facet, which does not name Events as a caller.
+- [ ] Integrations: outbound provider operations are published only in the Booking-facing facet.
+- [ ] File Library and Content Security: no published operation resolves a file reference to a usability verdict.
+- [ ] Attendance: the activity source port passes no tenant or caller.
+- [ ] IAM Integration: combined caller and decision ports are not published for Events; the host binds the member ports.
+- [ ] Booking: its contract still records the Events provider version as unpublished.
+- [ ] Checkout: its reconciliation expects Events proposal and result mappings; Events owns no offer, price or commitment and provides neither.
 
 ## Payment Gateway contract faults and open reconciliation
 
@@ -137,6 +187,27 @@ Open, needing change or agreement outside the contract:
 - [ ] Product, Marketplace, Verification and Party: eligibility and representation interfaces are incomplete.
 - [ ] Legal Compliance and Privacy: purchase disclosure and retention projections need confirmation.
 - [ ] Enrolment, Membership, Course and Events: proposal and result mappings are unpublished.
+
+## Export contract faults and open reconciliation
+
+Recorded 24 December 2026. Authority: the [Export public contract](https://github.com/nuxt-layers/export/blob/master/CONTRACT.md). It is a target contract: nothing is implemented, tested or type-checked. Export needs no infrastructure.
+
+Faults found in the earlier partial contract and the conceptual design, and corrected before merge:
+
+- [x] The contract covered only document, workbook and visual generation through two operations.
+- [x] The design's string limit also applied to text inside Rich Text trees, which follows Rich Text's limits.
+- [x] The design did not say whether an empty infrastructure declaration could be published.
+- [x] The decimal digit limit, row and column size unit, unsupported-style rule and performance image sizes were missing.
+- [x] There was no mapping from the legacy rendering operations or guidance for the Publisher and Reporting adapters.
+
+Open, needing change or agreement outside the contract:
+
+- [ ] Publisher: its capability declaration still records Export as unpublished.
+- [ ] Publisher: its file-generator port cannot pass locale, formula mode, date mode or raster settings, and its workbook and whiteboard need a Publisher-owned mapping.
+- [ ] Reporting: its contract and capability declaration still record Export as unpublished.
+- [ ] Reporting: its single representation-loss flag needs a Reporting-owned mapping to Export's named approvals.
+- [ ] Rich Text: its contract still records Export's contract as not published.
+- [ ] Rich Text: `validateRichTextTree`, which Export depends on, is not implemented.
 
 ## Federation contract faults and open reconciliation
 
