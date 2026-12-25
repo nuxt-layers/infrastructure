@@ -92,10 +92,10 @@ Faults found while preparing the contract and corrected before merge:
 - [x] Checkout's published `FulfilmentPort` was missed; the contract now satisfies it.
 - [x] Carrier callbacks were specified as raw provider requests instead of Integrations evidence delivery.
 
-Open in the Logistics contract:
+Found after merge and corrected:
 
-- [ ] `obligations.party` is mapped to Party's facet, which is published for Subscription only; Party is missing from *Outstanding reconciliation*.
-- [ ] `default-origin` may be unset and is described as a planning default, but Checkout delivery options depend on it; the unset result is undefined.
+- [x] `obligations.party` relied on Party's facet, which is published for Subscription only; it now answers `unknown` and Party is listed as outstanding.
+- [x] An unset `default-origin` left Checkout delivery options undefined; they now report `unavailable`.
 
 Open, needing change or agreement outside the contract:
 
